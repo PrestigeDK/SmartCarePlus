@@ -35,6 +35,10 @@ SmartCare-Plus/
 │   ├── api/                    # REST API endpoints
 │   ├── mqtt/                   # MQTT broker/subscriber logik
 │   ├── db/                     # PostgreSQL databaseforbindelse og regex validering
+│   │   ├── schema.sql          # Ren SQL der definerer tabeller, primary keys og foreign keys
+│   │   ├── init_db.py          # Python-script der kører schema.sql og opretter tabellerne
+│   │   ├── connection.py       # Henter login fra .env og opretter forbindelse til PostgreSQL
+│   │   └── repository.py       # Python-funktioner med regex-validering og INSERT/SELECT queries
 │   ├── dashboard/              # HTTPS web-dashboard filer
 │   └── .env                    # MILJØVARIABLER (Må ALDRIG committes)
 │
