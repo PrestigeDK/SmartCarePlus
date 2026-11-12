@@ -1,0 +1,26 @@
+.env
+.env.*
+*.pem
+*.key
+secret.py
+
+pycache/
+*.py[cod]
+*$py.class
+*.so
+
+venv/
+.venv/
+env/
+.env_venv/
+Pipfile.lock
+
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+
+Logs og databaser (til lokal test)
+*.log
+*.sqlite3
+*.db
