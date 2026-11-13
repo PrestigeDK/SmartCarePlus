@@ -14,7 +14,7 @@ class PulseSensor:
     """
 
     def __init__(
-        self, pin_number: int, threshold_high: int = 2200, threshold_low: int = 1900
+        self, pin_number: int = 9, threshold_high: int = 2200, threshold_low: int = 1900
     ):
         """
         Initialiserer sensoren med den angivne GPIO-pin og opsætter ADC.
