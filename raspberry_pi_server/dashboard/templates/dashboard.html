@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <title>Sundhedsapp</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background-color: #f1f5f9;
+            color: #0f2b46;
+            margin: 0;
+        }
+        .navbar {
+            background-color: #0f2b46;
+            color: white;
+            padding: 15px 20px;
+            margin-bottom: 25px;
+        }
+        .nav-content {
+            max-width: 650px;
+            margin: auto;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .navbar h1 { margin: 0; font-size: 22px; }
+        .logout-btn { color: white; text-decoration: none; font-weight: bold; }
+        .container { max-width: 650px; margin: auto; padding: 0 20px; }
+        .box { background: white; padding: 20px; border-radius: 10px; margin-bottom: 18px; border: 1px solid #e2e8f0; }
+        .box h3 { margin-top: 0; font-size: 16px; }
+        .dropdown { width: 100%; padding: 10px; margin-top: 8px; font-size: 15px; font-weight: bold; color: #0f2b46; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; cursor: pointer; }
+        
+        .info-row { display: flex; gap: 12px; margin-bottom: 18px; }
+        .card { background: white; padding: 15px; border-radius: 10px; flex: 1; text-align: center; border: 1px solid #e2e8f0; }
+        .card h3 { margin: 0 0 8px 0; font-size: 11px; color: #64748b; text-transform: uppercase; }
+        .big-text { font-size: 24px; font-weight: bold; margin: 0; }
+
+        table { width: 100%; border-collapse: collapse; }
+        th, td { padding: 12px 8px; text-align: left; border-bottom: 1px solid #e2e8f0; font-size: 14px; }
+        th { color: #64748b; font-size: 12px; text-transform: uppercase; }
+        .alert-box { background-color: #fffbeb; border-left: 4px solid #f59e0b; padding: 12px; border-radius: 6px; font-size: 14px; color: #92400e; }
+        .no-alerts { color: #64748b; font-size: 14px; margin: 0; }
+    </style>
+</head>
+<body>
+    <header class="navbar">
+        <div class="nav-content">
+            <h1>Sundhedsapp</h1>
+            <div>
+                <span>{{ role }}</span> | <a href="{{ url_for('logout') }}" class="logout-btn">Log ud</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        <!-- Vælg borger -->
+        <div class="box">
+            <label><strong>Vælg borger:</strong></label>
+            <form method="GET">
+                <select name="borger" onchange="this.form.submit()" class="dropdown">
+                    {% for id, c in citizens.items() %}
+                        <option value="{{ id }}" {% if id == cid %}selected{% endif %}>{{ c.name }}</option>
+                    {% endfor %}
+                </select>
+            </form>
+        </div>
+
+        <!-- Temperatur, Puls og Doser -->
+        <div class="info-row">
+            <div class="card">
+                <h3>Temperatur</h3>
+                <p class="big-text">{{ data.temperature }} °C</p>
+            </div>
+            <div class="card">
+                <h3>Puls</h3>
+                <p class="big-text">{{ data.pulse }} bpm</p>
+            </div>
+            <div class="card">
+                <h3>Antal doser i dag</h3>
+                <p class="big-text">{{ data.doses|length }} stk</p>
+            </div>
+        </div>
+
+        <!-- Medicin -->
+        <div class="box">
+            <h3>Medicin og tidspunkter</h3>
+            <table>
+                <tr><th>Tid</th><th>Medicin</th><th>Status</th></tr>
+                {% for d in data.doses %}
+                <tr>
+                    <td><strong>{{ d.time }}</strong></td>
+                    <td>{{ d.medicine }}</td>
+                    <td>{{ d.status }}</td>
+                </tr>
+                {% endfor %}
+            </table>
+        </div>
+
+        <!-- Alarmer -->
+        <div class="box">
+            <h3>Alarmer</h3>
+            {% for alert in data.alerts %}
+                <div class="alert-box"><strong>Advarsel:</strong> {{ alert }}</div>
+            {% else %}
+                <p class="no-alerts">Ingen aktive alarmer.</p>
+            {% endfor %}
+        </div>
+    </div>
+</body>
+</html>
