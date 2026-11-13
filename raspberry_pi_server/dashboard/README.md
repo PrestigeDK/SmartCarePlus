@@ -24,9 +24,3 @@ En enkel demo med:
 
 - Admin: `admin` / `admin123`
 - Sundhedspersonale: `personale` / `personale123`
-
-## Vigtigt før rigtig brug
-
-Dette er kun en prototype med testdata. Login er forsimplet, data ligger i Python-kode, og der er ingen rigtig databaseforbindelse endnu. Brug ikke rigtige borger- eller helbredsoplysninger.
-
-Til jeres projekt skal demo-data erstattes af PostgreSQL-forespørgsler. Brug sikker password-hashing, CSRF-beskyttelse, rollebaseret adgangskontrol, HTTPS, audit-log og miljøvariabler til hemmeligheder. Medicinudlevering må ikke styres alene af denne demo; status skal komme fra en valideret registrering fra pilleboksen og håndteres efter jeres sikkerhedskrav.
