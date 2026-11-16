@@ -9,7 +9,7 @@ import paho.mqtt.client as mqtt
 log = logging.getLogger(__name__)
 
 
-class MQTTHandler:
+class MQTTConnection:
     def __init__(self, on_message):
         """on_message kaldes med beskedens tekst, hver gang en måling modtages."""
         self.on_message = on_message
