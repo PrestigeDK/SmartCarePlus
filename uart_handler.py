@@ -1,39 +1,19 @@
-""" UART forbindelsen til pilleboksen
+""" UART kommunikation med Raspberry Pi. Én besked pr. linje.
 """
 
-import logging
-import threading
+class UARTHandler:
+    def __init__(self, uart):
+        self.uart = uart
+        self.buffer = b""
 
-import serial
+    def send(self, text: str) -> None:
+        self.uart.write(text + "\n")
 
-log = logging.getLogger(___name__)
-
-class UARThandler:
-    def __init__(self, port: str, on_line):
-        """on_line kaldes med hver linje, pilleboksen sender."""
-        self.on_line = on_line
-        self.lock =threading.Lock()
-        try:
-            self.serial =serial.Serial(port, 115200, timeout=1)
-        except serial.SerialException:
-            self.serial = None
-            log.warning("Pilleboksen er ikke tilsluttet. Serveren kører videre uden UART.")
-
-    def start(self) -> None:
-        """Starter UART-tråden, hvis pilleboksen er tilsluttet"""
-        if self.serial is not None:
-            threading.Thread(target=self._read_loop, name="uart", daemin=True).start()
-
-    def _read_loop(self) -> None: 
-        while True:
-            line = self.serial.readline().decode(errors="replace").strip()
-            if line:
-                self.on_line(line)
-
-    def send(self, text: str.) -> None:
-        """" Sender en kommando. Låsen sikrer, at to tråde ikke skriver samtidigt."""
-        if self.serial is None:
-            log.warning("Kan ikke sende %r: pilleboksen er ikke tilsluttet", text)
-            return
-        with self.lock:
-            self.serial.write((text + "\n").encode())
+    def read_line(self) -> str | None:
+        """Returnerer en hel linje, når den er modtaget. Halve linjer gemmes til næste gang."""
+        if self.uart.any():
+            self.buffer += self.uart.read()
+        if b"\n" not in self.buffer:
+            return None
+        line, self.buffer = self.buffer.split(b"\n", 1)
+        return line.decode().strip()
