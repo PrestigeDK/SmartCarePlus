@@ -42,8 +42,7 @@ SmartCare-Plus/
 │   ├── dashboard/                # HTTPS web-dashboard filer
 │   ├── scripts/                  # Bash-scripts til drift, backup og overvågning
 │   │   ├── backup_smartcare.sh   # Daglig krypteret backup til Azure Blob Storage
-│   │   ├── health_check.sh       # Self-healing og tjek af services/UART
-│   │   └── restore_smartcare.sh  # Henter og gendanner seneste backup på cold
+│   │   └── health_check.sh       # Self-healing og tjek af services/UART
 │   └── .env                      # MILJØVARIABLER (Må ALDRIG committes)
 │
 ├── tests/                        # Fælles test-mappe til pytest
