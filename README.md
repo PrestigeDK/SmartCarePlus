@@ -9,47 +9,51 @@ Projektet er opdelt efter hardware-enheder og server-infrastruktur for at isoler
 ```text
 SmartCare-Plus/
 │
-├── docs/                       # Dokumentation, diagrammer, referater og bilag
+├── docs/                         # Dokumentation, diagrammer, referater og bilag
 │
-├── esp32_armbaand/             # Kode til armbånd (Klient)
-│   ├── main.py                 # Entry point der starter tråde/loops
+├── esp32_armbaand/               # Kode til armbånd (Klient)
+│   ├── main.py                   # Entry point der starter tråde/loops
 │   ├── sensors/                
-│   │   ├── lmt87.py            # Aflæsning af hudtemperatur
-│   │   ├── pulsesensor.py      # Aflæsning og beregning af puls
-│   │   └── lipo_battery.py     # ADC aflæsning af 3.7v batteriniveau
+│   │   ├── lmt87.py              # Aflæsning af hudtemperatur
+│   │   ├── pulsesensor.py        # Aflæsning og beregning af puls
+│   │   └── lipo_battery.py       # ADC aflæsning af 3.7v batteriniveau
 │   ├── actuators/
-│   │   └── vibration_motor.py  # Styring af FIT0774 vibrationsmotor
+│   │   └── vibration_motor.py    # Styring af FIT0774 vibrationsmotor
 │   └── network/
-│       └── mqtt_client.py      # Håndtering af WIFI og MQTT transmission
+│       └── mqtt_client.py        # Håndtering af WIFI og MQTT transmission
 │
-├── esp32_pilleboks/            # Kode til pilleboks (Klient på Educaboard)
-│   ├── main.py                 # Entry point der styrer logik for udlevering
+├── esp32_pilleboks/              # Kode til pilleboks (Klient på Educaboard)
+│   ├── main.py                   # Entry point der styrer logik for udlevering
 │   ├── components/             
-│   │   ├── stepper_motor.py    # Styring af 28BYJ-48 via ULN2003
-│   │   ├── rfid_rc522.py       # Aflæsning af RFID tags 
-│   │   └── lcd_display.py      # Styring af Educaboard LCD display
+│   │   ├── stepper_motor.py      # Styring af 28BYJ-48 via ULN2003
+│   │   ├── rfid_rc522.py         # Aflæsning af RFID tags 
+│   │   └── lcd_display.py        # Styring af Educaboard LCD display
 │   └── communication/
-│       └── uart_handler.py     # Threading til UART kommunikation
+│       └── uart_handler.py       # Threading til UART kommunikation
 │
-├── raspberry_pi_server/        # Python backend og server-infrastruktur
-│   ├── api/                    # REST API endpoints
-│   ├── mqtt/                   # MQTT broker/subscriber logik
-│   ├── db/                     # PostgreSQL databaseforbindelse og regex validering
-│   │   ├── schema.sql          # Ren SQL der definerer tabeller, primary keys og foreign keys
-│   │   ├── init_db.py          # Python-script der kører schema.sql og opretter tabellerne
-│   │   ├── connection.py       # Henter login fra .env og opretter forbindelse til PostgreSQL
-│   │   └── repository.py       # Python-funktioner med regex-validering og INSERT/SELECT queries
-│   ├── dashboard/              # HTTPS web-dashboard filer
-│   └── .env                    # MILJØVARIABLER (Må ALDRIG committes)
+├── raspberry_pi_server/          # Python backend og server-infrastruktur
+│   ├── api/                      # REST API endpoints
+│   ├── mqtt/                     # MQTT broker/subscriber logik
+│   ├── db/                       # PostgreSQL databaseforbindelse og regex validering
+│   │   ├── schema.sql            # Ren SQL der definerer tabeller, primary keys og foreign keys
+│   │   ├── init_db.py            # Python-script der kører schema.sql og opretter tabellerne
+│   │   ├── connection.py         # Henter login fra .env og opretter forbindelse til PostgreSQL
+│   │   └── repository.py         # Python-funktioner med regex-validering og INSERT/SELECT queries
+│   ├── dashboard/                # HTTPS web-dashboard filer
+│   ├── scripts/                  # Bash-scripts til drift, backup og overvågning
+│   │   ├── backup_smartcare.sh   # Daglig krypteret backup til Azure Blob Storage
+│   │   ├── health_check.sh       # Self-healing og tjek af services/UART
+│   │   └── restore_smartcare.sh  # Henter og gendanner seneste backup på cold
+│   └── .env                      # MILJØVARIABLER (Må ALDRIG committes)
 │
-├── tests/                      # Fælles test-mappe til pytest
+├── tests/                        # Fælles test-mappe til pytest
 │   ├── test_api.py
 │   ├── test_db_regex.py
 │   └── test_hardware_logic.py
 │
-├── .gitignore                  # Filer der ikke skal på GitHub
-├── requirements.txt            # Python afhængigheder
-└── README.md                   # Projektbeskrivelse og setup-guide
+├── .gitignore                    # Filer der ikke skal på GitHub
+├── requirements.txt              # Python afhængigheder
+└── README.md                     # Projektbeskrivelse og setup-guide
 ```
 
 ## 2. Kodestandard
