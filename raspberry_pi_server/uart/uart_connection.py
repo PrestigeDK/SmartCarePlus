@@ -1,4 +1,4 @@
-""" UART forbindelsen til pilleboksen
+""" UART forbindelsen til pilleboksen fra serveren
 """
 
 import logging
