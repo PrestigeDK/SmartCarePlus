@@ -14,6 +14,6 @@ class TemperatureSensor:
         """Aflæser og returnerer temperatur i °C for LMT84."""
         try:
             mv = (self.adc.read() / 4095.0) * 3300.0
-            return round((1015.0 - mv) / 5.58 + 30.0, 2)
+            return round(30 + (870.6 - mv) / 5.506, 1)
         except Exception:
             return 0.0
