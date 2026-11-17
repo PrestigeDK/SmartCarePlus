@@ -1,4 +1,5 @@
-
+""" Oversigt over alle tråde: mqtt, uart, Flask
+"""
 import logging
 import os
 import queue
