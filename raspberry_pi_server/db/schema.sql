@@ -4,23 +4,29 @@ CREATE TABLE borger(
     borger_id SERIAL PRIMARY KEY,
     navn      TEXT NOT NULL
 );
-
 CREATE TABLE medarbejder (
     medarbejder_id SERIAL PRIMARY KEY,
     navn           TEXT NOT NULL,
-    rolle          TEXT NOT NULL CHECK (rolle IN ('sundhedspersonale', 'admin'))
+    rolle          TEXT NOT NULL CHECK (rolle IN ('sundhedspersonale', 'admin')),
     rfid_uid       TEXT UNIQUE
 );
 
-CREATE TABLE maalinger (
-    maaling_id      SERIAL PRIMARY KEY,
-    enhed_id        INTEGAER NOT NULL REFERENCES enhed(enhed_id),
-    tidspunkt       TIMESTAPTZ  NOT NULL DEFUALT now(),
-    puls            INTEGAER CHECK(puls BETWEEN 20 and 250),
-    hudtemperatur   NUMERIC (4,1) CHECK (hudtemperatur BETWEEN 20 AND 45),
-    batteri         INTEGAER CHECK (batteri BETWEEN 0 AND 100)
-
+CREATE TABLE enhed (
+    enhed_id  SERIAL PRIMARY KEY,
+    borger_id INTEGER NOT NULL REFERENCES borger(borger_id),
+    type      TEXT NOT NULL CHECK (type IN ('armbaand', 'pilleboks'))
 );
+
+CREATE TABLE maaling (
+    maaling_id      SERIAL PRIMARY KEY,
+    enhed_id        INTEGER NOT NULL REFERENCES enhed(enhed_id),
+    tidspunkt       TIMESTAMPTZ NOT NULL DEFAULT now(),
+    puls            INTEGER CHECK (puls BETWEEN 20 AND 250),
+    hudtemperatur   NUMERIC(4,1) CHECK (hudtemperatur BETWEEN 20 AND 45),
+    batteri         INTEGER CHECK (batteri BETWEEN 0 AND 100)
+);
+
+
 
 CREATE TABLE dosis (
     dosis_id         SERIAL PRIMARY KEY,

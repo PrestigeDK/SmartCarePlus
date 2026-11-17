@@ -1,4 +1,4 @@
-""" UART forbindelsen til pilleboksen
+""" UART forbindelsen til pilleboksen fra serveren
 """
 
 import logging
@@ -8,7 +8,7 @@ import serial
 
 log = logging.getLogger(___name__)
 
-class UARThandler:
+class UARTConnection:
     def __init__(self, port: str, on_line):
         """on_line kaldes med hver linje, pilleboksen sender."""
         self.on_line = on_line
