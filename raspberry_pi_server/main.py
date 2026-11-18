@@ -1,5 +1,14 @@
-""" Oversigt over alle tråde: mqtt, uart, Flask
+"""SmartCare+ server på Raspberry Pi. Startes af systemd.
+
+Tråde:
+  mqtt         modtager målinger fra armbåndene 
+  uart         modtager linjer fra pilleboksen     
+  worker       tager beskeder ud af køen, validerer og gemmer
+  scheduler    udleverer forfaldne doser og sender påmindelser
+  hovedtråden  Flask: REST API og dashboard
+
 """
+
 import logging
 import os
 import queue
@@ -8,24 +17,20 @@ import time
 
 import psycopg
 
-
 from api.routes import create_app
 from db import repository
-
-from mqtt.mqtt_connection import MQTTConnection
-from uart.uart_connection import UARTConnection
-
-
+from mqtt.mqtt_handler import MQTTHandler
+from uart.uart_server import UARTServer
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(threadName)s: %(message)s")
 log = logging.getLogger("smartcare")
 
 PILLEBOKS_ID = int(os.environ["PILLEBOKS_ID"])
-CHECK_INTERVAL = 10  # sekunder. Krav 2 og 8 kræver handling inden for 30 sekunder.
+CHECK_INTERVAL = 10  
 
 message_queue = queue.Queue()
-mqtt = MQTTConnection(lambda message: message_queue.put(("mqtt", message)))
-uart = UARTConnection(os.environ["UART_PORT"], lambda line: message_queue.put(("uart", line)))
+mqtt = MQTTHandler(lambda message: message_queue.put(("mqtt", message)))
+uart = UARTServer(os.environ["UART_PORT"], lambda line: message_queue.put(("uart", line)))
 
 
 
@@ -100,7 +105,6 @@ def udlever_forfaldne_doser() -> None:
         time.sleep(CHECK_INTERVAL)
 
 
-
 def main() -> None:
     mqtt.start()
     uart.start()
@@ -112,13 +116,9 @@ def main() -> None:
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("API_PORT", 443)),
-        ssl_context=(cert, key) if cert else None, 
+        ssl_context=(cert, key) if cert else None,  # HTTPS (krav 6)
     )
 
 
 if __name__ == "__main__":
     main()
-
-
-
-
