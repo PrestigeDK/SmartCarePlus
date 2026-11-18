@@ -33,5 +33,5 @@ class MQTTConnection:
         threading.Thread(target=self.client.loop_forever, name="mqtt", daemon=True).start()
 
     def send_paamindelse(self, enhed_id: int) -> None:
-        """Får armbåndet til at vibrere."""
+        """Får armbåndet til at vibrere (krav 2)."""
         self.client.publish(f"smartcare/{enhed_id}/paamindelse", "VIBRER", qos=1)
