@@ -1,3 +1,7 @@
+"""WiFi og MQTT over TLS til armbåndet.
+
+Kræver umqtt.simple 1.4 eller nyere, som tager imod en SSLContext.
+"""
 
 import ssl
 import time
@@ -7,18 +11,22 @@ import ntptime
 from umqtt.simple import MQTTClient
 
 
-def connect_wifi(ssid: str, password: str) -> None:
+def connect_wifi(ssid: str, password: str, timeout: int = 15) -> None:
     wlan = network.WLAN(network.STA_IF)
     wlan.active(True)
+    if wlan.isconnected():
+        return
     wlan.connect(ssid, password)
-    while not wlan.isconnected():
+    for _ in range(timeout):
+        if wlan.isconnected():
+            return
         time.sleep(1)
+    raise OSError("Ingen WiFi-forbindelse")
 
 
-def connect_mqtt(client_id, host, user, password, on_message) -> MQTTClient:
-    """Forbinder til Mosquitto på port 8883 og kontrollerer serverens certifikat."""
-    # TLS kræver korrekt ur, ellers kan certifikatets gyldighed ikke tjekkes
-    ntptime.settime()
+def connect_mqtt(client_id: str, host: str, user: str, password: str, on_message) -> MQTTClient:
+    """Forbinder på port 8883 og tjekker serverens certifikat med ca.der."""
+    ntptime.settime()  # TLS skal kende klokken for at tjekke, om certifikatet er gyldigt
 
     ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     ctx.verify_mode = ssl.CERT_REQUIRED
@@ -29,4 +37,3 @@ def connect_mqtt(client_id, host, user, password, on_message) -> MQTTClient:
     client.set_callback(on_message)
     client.connect()
     return client
-
