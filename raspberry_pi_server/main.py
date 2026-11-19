@@ -1,12 +1,11 @@
 """SmartCare+ server på Raspberry Pi. Startes af systemd.
 
 Tråde:
-  mqtt         modtager målinger fra armbåndene 
-  uart         modtager linjer fra pilleboksen     
+  mqtt         modtager målinger fra armbåndene
+  uart         modtager linjer fra pilleboksen
   worker       tager beskeder ud af køen, validerer og gemmer
   scheduler    udleverer forfaldne doser og sender påmindelser
   hovedtråden  Flask: REST API og dashboard
-
 """
 
 import logging
@@ -17,25 +16,25 @@ import time
 
 import psycopg
 
-from api.routes import create_app
+from dashboard.app import create_app
 from db import repository
-from mqtt.mqtt_handler import MQTTHandler
-from uart.uart_server import UARTServer
+from mqtt.mqtt_connection import MQTTConnection
+from uart.uart_connection import UARTConnection
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(threadName)s: %(message)s")
 log = logging.getLogger("smartcare")
 
 PILLEBOKS_ID = int(os.environ["PILLEBOKS_ID"])
-CHECK_INTERVAL = 10  
+CHECK_INTERVAL = 10  # sekunder
 
+# Sætter i kø, så MQTT og UART kan skrive samtidigt uden at beskeder går tabt
 message_queue = queue.Queue()
-mqtt = MQTTHandler(lambda message: message_queue.put(("mqtt", message)))
-uart = UARTServer(os.environ["UART_PORT"], lambda line: message_queue.put(("uart", line)))
-
+mqtt = MQTTConnection(lambda message: message_queue.put(("mqtt", message)))
+uart = UARTConnection(os.environ["UART_PORT"], lambda line: message_queue.put(("uart", line)))
 
 
 def handle_message(source: str, message: str) -> None:
-    """Validerer én besked med regex og gemmer den. Ugyldige beskeder afvises og logges."""
+    """Validerer én besked og gemmer den. Ugyldige beskeder afvises og logges."""
     if source == "mqtt":
         maaling = repository.valider_maaling(message)
         if maaling:
@@ -59,7 +58,7 @@ def handle_message(source: str, message: str) -> None:
 
 
 def process_queue() -> None:
-    """Tager beskeder ud af køen én ad gangen. En fejl stopper ikke tråden."""
+    """En fejl i én besked stopper ikke tråden."""
     while True:
         source, message = message_queue.get()
         try:
@@ -68,12 +67,10 @@ def process_queue() -> None:
             log.exception("Fejl ved behandling af %r", message)
 
 
-
 def udlever(dosis_id: int, godkendt_af: int | None = None) -> bool:
-    """Registrerer udleveringen i databasen FØR motoren drejer.
+    """Gemmer udleveringen i databasen, før motoren drejer.
 
-    Afviser databasen dosen (ukendt, for tidlig, allerede udleveret eller
-    akut uden godkendelse), drejer motoren ikke (krav 8).
+    Afviser databasen dosen, drejer motoren ikke.
     """
     try:
         repository.registrer_udlevering(dosis_id, godkendt_af)
@@ -85,7 +82,6 @@ def udlever(dosis_id: int, godkendt_af: int | None = None) -> bool:
 
 
 def send_paamindelse(borger_id: int) -> bool:
-    """Finder borgerens armbånd og får det til at vibrere (krav 2)."""
     enhed_id = repository.hent_armbaand(borger_id)
     if enhed_id is None:
         return False
@@ -94,7 +90,6 @@ def send_paamindelse(borger_id: int) -> bool:
 
 
 def udlever_forfaldne_doser() -> None:
-    """Tjekker medicinplanen hvert 10. sekund og udleverer forfaldne doser."""
     while True:
         try:
             for dosis in repository.hent_forfaldne_doser():
@@ -116,7 +111,7 @@ def main() -> None:
     app.run(
         host="0.0.0.0",
         port=int(os.environ.get("API_PORT", 443)),
-        ssl_context=(cert, key) if cert else None,  # HTTPS (krav 6)
+        ssl_context=(cert, key) if cert else None,  # HTTPS
     )
 
 

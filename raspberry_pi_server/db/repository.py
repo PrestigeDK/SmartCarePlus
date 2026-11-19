@@ -1,7 +1,7 @@
-""" Regex validering af beskeder og alle INSERT/SELECT forsprøgelser
+"""Validering af beskeder og alle forespørgsler til databasen.
 
-Validering: alle beskeder kontrolleres før de gemmes, så ugyldige eller manipulerede data aldrig når ind i databasen
-Forspørgelser: skrives som t-strings. psycopg sender værdierne som parametre, aldrig som tekst, så databasen er beskyttet mod SQL injection
+Alle beskeder tjekkes med regex, før de gemmes. SQL skrives som t-strings,
+så psycopg sender værdierne som parametre og ikke som tekst (beskytter mod SQL injection).
 """
 
 import re
@@ -9,34 +9,36 @@ from string.templatelib import Template
 
 from db.connection import get_connection
 
-"""Validering, målinger fra armbåndet"""
 
 MAALING = re.compile(
     r"^ID:(?P<enhed_id>\d{1,4});HR:(?P<puls>\d{2,3});"
-    r"TEMP:(?P<temperatur>\d{2}\.\d);BAT:(?P<batteri>\d{1,3})$"
+    r"TEMP:(?P<hudtemperatur>\d{2}\.\d);BAT:(?P<batteri>\d{1,3})$"
+)
 
-""" RFID scanning fra pilleboksen, den negative lookahead (?!....) afviser "00 00 00 00, som RC522 sender ved fejlbesked"""
+# (?!...) afviser "00 00 00 00", som RC522 sender ved fejllæsning
 RFID = re.compile(r"^RFID:(?!00(?: 00){3}$)(?P<uid>[0-9A-F]{2}(?: [0-9A-F]{2}){3})$")
 
-""" Kvittering fra pilleboksen, når en dosis er udleveret"""
+
 KVITTERING = re.compile(r"^UDLEVERET:(?P<dosis_id>\d+)$")
 
 PULS_MIN, PULS_MAX = 20, 250
 TEMP_MIN, TEMP_MAX = 20.0, 45.0
 
+
 def valider_maaling(message: str) -> dict | None:
-    """Returnerer målingen som en dict, eller None hvis beskeden er ugyldig."""
+    """Returnerer målingen som dict, eller None hvis den er ugyldig."""
     match = MAALING.fullmatch(message)
     if match is None:
         return None
 
     puls = int(match["puls"])
-    temperatur = float(match["temperatur"])
+    hudtemperatur = float(match["hudtemperatur"])
     batteri = int(match["batteri"])
-    if not (PULS_MIN <= puls <= PULS_MAX and TEMP_MIN <= temperatur <= TEMP_MAX and batteri <= 100):
+    if not (PULS_MIN <= puls <= PULS_MAX and TEMP_MIN <= hudtemperatur <= TEMP_MAX and batteri <= 100):
         return None
 
-    return {"enhed_id": int(match["enhed_id"]), "puls": puls, "temperatur"
+    return {"enhed_id": int(match["enhed_id"]), "puls": puls, "hudtemperatur": hudtemperatur, "batteri": batteri}
+
 
 def valider_rfid(message: str) -> str | None:
     """Returnerer brikkens UID, eller None hvis beskeden er ugyldig."""
@@ -45,11 +47,12 @@ def valider_rfid(message: str) -> str | None:
 
 
 def valider_kvittering(message: str) -> int | None:
-    """Returnerer dosis_id fra en kvittering, eller None hvis beskeden er ugyldig."""
+    """Returnerer dosis_id, eller None hvis beskeden er ugyldig."""
     match = KVITTERING.fullmatch(message)
     return int(match["dosis_id"]) if match else None
- 
-"""Åbner en forbindelse og lukker forbindelsen igen, kører kun en SQL sætning ad gangen"""
+
+
+# Hver funktion åbner en forbindelse, kører én og lukker igen
 
 def _execute(query: Template) -> None:
     with get_connection() as conn:
@@ -67,15 +70,14 @@ def _fetch_all(query: Template) -> list[dict]:
 
 
 def gem_maaling(maaling: dict) -> None:
-    """Gemmer en valideret måling fra armbåndet."""
     _execute(
         t"INSERT INTO maaling (enhed_id, puls, hudtemperatur, batteri) "
-        t"VALUES ({maaling['enhed_id']}, {maaling['puls']}, {maaling['temperatur']}, {maaling['batteri']})"
+        t"VALUES ({maaling['enhed_id']}, {maaling['puls']}, {maaling['hudtemperatur']}, {maaling['batteri']})"
     )
 
 
 def gem_rfid_scanning(enhed_id: int, uid: str, medarbejder_id: int | None) -> None:
-    """Logger et adgangsforsøg på pilleboksen, også afviste."""
+    """Gemmer alle scanninger, også de afviste """
     godkendt = medarbejder_id is not None
     _execute(
         t"INSERT INTO rfid_scanning (medarbejder_id, enhed_id, uid, godkendt) "
@@ -84,15 +86,20 @@ def gem_rfid_scanning(enhed_id: int, uid: str, medarbejder_id: int | None) -> No
 
 
 def registrer_udlevering(dosis_id: int, godkendt_af: int | None = None) -> None:
-    """Kalder den stored procedure, som afviser ukendte, for tidlige, dobbelte
-    og ikke godkendte akutte doser med en psycopg.Error."""
+    """Databasen afviser ukendte, for tidlige, dobbelte og ikke godkendte akutte doser."""
     _execute(t"CALL registrer_udlevering({dosis_id}, {godkendt_af})")
 
 
-"""Henter data"""
+def find_medarbejder(brugernavn: str) -> dict | None:
+    """Bruges ved login"""
+    return _fetch_one(
+        t"SELECT medarbejder_id, navn, rolle, adgangskode_hash FROM medarbejder "
+        t"WHERE brugernavn = {brugernavn}"
+    )
+
 
 def find_medarbejder_ved_rfid(uid: str) -> int | None:
-    """Returnerer medarbejder_id for sundhedspersonale med denne brik, ellers None."""
+    """Kun sundhedspersonale kan åbne pilleboksen."""
     row = _fetch_one(
         t"SELECT medarbejder_id FROM medarbejder "
         t"WHERE rfid_uid = {uid} AND rolle = 'sundhedspersonale'"
@@ -101,14 +108,12 @@ def find_medarbejder_ved_rfid(uid: str) -> int | None:
 
 
 def hent_armbaand(borger_id: int) -> int | None:
-    """Returnerer enhed_id for borgerens armbånd, så en påmindelse kan sendes."""
     row = _fetch_one(t"SELECT enhed_id FROM enhed WHERE borger_id = {borger_id} AND type = 'armbaand'")
     return row["enhed_id"] if row else None
 
 
 def hent_forfaldne_doser() -> list[dict]:
-    """Planlagte doser, hvis tidspunkt er nået inden for 10 minutter, og som ikke er udleveret.
-    Efter 10 minutter bliver de i stedet til en alarm."""
+    """Doser hvis tidspunkt er nået inden for de sidste 10 min. Derefter bliver de en alarm."""
     return _fetch_all(
         t"SELECT d.dosis_id, d.borger_id FROM dosis d "
         t"LEFT JOIN udlevering u ON u.dosis_id = d.dosis_id "
@@ -117,39 +122,36 @@ def hent_forfaldne_doser() -> list[dict]:
     )
 
 
-def hent_akutte_doser() -> list[dict]:
-    """Akutte doser, der venter på godkendelse fra sundhedspersonale."""
-    return _fetch_all(
-        t"SELECT d.dosis_id, d.borger_id FROM dosis d "
-        t"LEFT JOIN udlevering u ON u.dosis_id = d.dosis_id "
-        t"WHERE d.akut AND u.dosis_id IS NULL ORDER BY d.dosis_id"
-    )
+def hent_borgere() -> list[dict]:
+    return _fetch_all(t"SELECT borger_id, navn FROM borger ORDER BY navn")
 
 
-def hent_maalinger(minutes: int = 10) -> list[dict]:
-    """Målinger fra de seneste minutter til dashboardets."""
+def hent_maalinger(borger_id: int, minutes: int = 10) -> list[dict]:
     return _fetch_all(
-        t"SELECT e.borger_id, to_char(m.tidspunkt, 'HH24:MI:SS') AS tid, m.puls, "
+        t"SELECT to_char(m.tidspunkt, 'HH24:MI:SS') AS tid, m.puls, "
         t"m.hudtemperatur::float AS hudtemperatur, m.batteri FROM maaling m "
         t"JOIN enhed e ON e.enhed_id = m.enhed_id "
-        t"WHERE m.tidspunkt > now() - make_interval(mins => {minutes}) ORDER BY m.tidspunkt"
+        t"WHERE e.borger_id = {borger_id} "
+        t"AND m.tidspunkt > now() - make_interval(mins => {minutes}) ORDER BY m.tidspunkt"
     )
 
 
-def hent_udleveringer() -> list[dict]:
-    """De seneste 20 udleveringer og hvem der evt. godkendte dem."""
+def hent_doser_i_dag(borger_id: int) -> list[dict]:
     return _fetch_all(
-        t"SELECT u.dosis_id, to_char(u.tidspunkt, 'DD-MM HH24:MI') AS tid, d.akut, "
-        t"m.navn AS godkendt_af FROM udlevering u "
-        t"JOIN dosis d ON d.dosis_id = u.dosis_id "
-        t"LEFT JOIN medarbejder m ON m.medarbejder_id = u.godkendt_af "
-        t"ORDER BY u.tidspunkt DESC LIMIT 20"
+        t"SELECT d.dosis_id, to_char(d.medicintidspunkt, 'HH24:MI') AS tid, d.medicin, d.akut, "
+        t"CASE WHEN u.dosis_id IS NOT NULL THEN 'Udleveret' "
+        t"     WHEN d.akut THEN 'Afventer godkendelse' "
+        t"     WHEN d.medicintidspunkt > now() THEN 'Planlagt' "
+        t"     ELSE 'Afventer' END AS status "
+        t"FROM dosis d LEFT JOIN udlevering u ON u.dosis_id = d.dosis_id "
+        t"WHERE d.borger_id = {borger_id} AND d.medicintidspunkt::date = current_date "
+        t"ORDER BY d.medicintidspunkt"
     )
 
 
-def hent_alarmer() -> list[dict]:
-    """Doser, der ikke er udleveret 10 minutter efter medicintidspunktet."""
+def hent_alarmer(borger_id: int) -> list[dict]:
     return _fetch_all(
-        t"SELECT dosis_id, borger_id, to_char(medicintidspunkt, 'DD-MM HH24:MI') AS tid "
-        t"FROM manglende_udlevering ORDER BY medicintidspunkt"
+        t"SELECT a.dosis_id, d.medicin, to_char(a.medicintidspunkt, 'HH24:MI') AS tid "
+        t"FROM manglende_udlevering a JOIN dosis d ON d.dosis_id = a.dosis_id "
+        t"WHERE a.borger_id = {borger_id} ORDER BY a.medicintidspunkt"
     )

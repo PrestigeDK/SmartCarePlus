@@ -15,7 +15,7 @@ class MQTTConnection:
         self.on_message = on_message
         self.client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2)
         self.client.username_pw_set(os.environ["MQTT_USER"], os.environ["MQTT_PASSWORD"])
-        self.client.tls_set(ca_certs=os.environ["MQTT_CA"]) 
+        self.client.tls_set(ca_certs=os.environ["MQTT_CA"])  #krypteret forbindelse
         self.client.on_connect = self._on_connect
         self.client.on_message = self._on_mqtt_message
 
