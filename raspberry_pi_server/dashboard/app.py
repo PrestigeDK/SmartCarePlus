@@ -1,123 +1,112 @@
-"""Login, dashboard og REST API.
+"""Login, dashboard og REST API med bearer token."""
 
-Medarbejdere logger ind med brugernavn og adgangskode. Koden er kun gemt som hash.
-Efter login laver serveren et midlertidigt token, som dashboardet sender som bearer
-token til API'et. Tokenet er signeret med SECRET_KEY og udløber efter 8 timer.
-"""
-
-import os 
+import os
 import secrets
 import time
 
-from flask import Flask, render_template, request, redirect, url_for, session, flash
+from apiflask import APIFlask, HTTPTokenAuth, abort
+from apiflask.fields import String
+from flask import flash, redirect, render_template, request, session, url_for
+from werkzeug.security import check_password_hash
 
-from db import repository 
+from db import repository
 
-app = Flask(__name__)
-app.secret_key = "secret"
+TOKEN_LIFETIME = 8 * 60 * 60
 
-USERS = {
-    "admin": {"password": "123", "role": "Admin"},
-    "personale": {"password": "123", "role": "Personale"}
-}
 
-CITIZENS = {
-    "1": {
-        "name": "Jens Hansen",
-        "temperature": 36.8,
-        "pulse": 72,
-        "doses": [
-            {"time": "08:00", "medicine": "Medicin A (1 stk)", "status": "Udleveret"},
-            {"time": "14:00", "medicine": "Medicin A (1 stk)", "status": "Afventer"},
-        ],
-        "alerts": ["Medicin kl. 14:00 er endnu ikke registreret som udleveret."]
-    },
-    "2": {
-        "name": "Kirsten Nielsen",
-        "temperature": 36.5,
-        "pulse": 68,
-        "doses": [
-            {"time": "09:00", "medicine": "Medicin B (2 stk)", "status": "Planlagt"},
-        ],
-        "alerts": []
-    }
-}
+def create_app(dispense, send_reminder) -> APIFlask:
+    """Opretter appen. Funktionerne til pilleboks og armbånd gives med fra main.py."""
+    app = APIFlask(__name__, enable_openapi=False)
+    app.secret_key = os.environ["SECRET_KEY"]
+    app.config.update(SESSION_COOKIE_SECURE=True, SESSION_COOKIE_SAMESITE="Lax")
+    auth = HTTPTokenAuth()
+    tokens = {}
 
-@app.route("/")
-def index():
-    return redirect(url_for("dashboard" if "user" in session else "login"))
+    def check_login(username: str, password: str) -> dict | None:
+        employee = repository.find_employee(username)
+        if employee and check_password_hash(employee["password_hash"], password):
+            return {key: employee[key] for key in ("employee_id", "name", "role")}
+        return None
 
-@app.route("/login", methods=["GET", "POST"])
-def login():
-    if request.method == "POST":
-        username = request.form.get("username")
-        password = request.form.get("password")
-        if username in USERS and USERS[username]["password"] == password:
-            session["user"] = USERS[username]["role"]
-            return redirect(url_for("dashboard"))
-        flash("Forkert brugernavn eller adgangskode.")
-    return render_template("login.html")
+    def create_token(employee: dict) -> str:
+        token = secrets.token_urlsafe(32)
+        tokens[token] = (employee, time.time() + TOKEN_LIFETIME)
+        return token
 
-@app.route("/dashboard")
-def dashboard():
-    if "user" not in session:
+    @auth.verify_token
+    def find_employee(token: str | None) -> dict | None:
+        """Returnerer None, hvis tokenet er ukendt eller udløbet. Så svarer API'et 401."""
+        employee, expires = tokens.get(token, (None, 0))
+        return employee if time.time() < expires else None
+
+    @auth.get_user_roles
+    def get_role(employee: dict) -> str:
+        return employee["role"]
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        if request.method == "POST":
+            employee = check_login(request.form.get("username", ""), request.form.get("password", ""))
+            if employee:
+                session["token"] = create_token(employee)
+                return redirect(url_for("dashboard"))
+            flash("Forkert brugernavn eller adgangskode.")
+        return render_template("login.html")
+
+    @app.get("/logout")
+    def logout():
+        tokens.pop(session.pop("token", None), None)
         return redirect(url_for("login"))
-    cid = request.args.get("borger", "1")
-    data = CITIZENS.get(cid, CITIZENS["1"])
-    return render_template("dashboard.html", data=data, citizens=CITIZENS, cid=cid, role=session["user"])
 
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("login"))
-
-if __name__ == "__main__":
-    app.run(debug=True)
-
-
-""" REST API """
+    @app.get("/")
+    @app.get("/dashboard")
+    def dashboard():
+        token = session.get("token")
+        employee = find_employee(token)
+        if employee is None:
+            return redirect(url_for("login"))
+        return render_template("dashboard.html", employee=employee, token=token)
 
     @app.post("/api/token")
-    def token():
-        """Login uden browser, fx til accepttesten for krav 11."""
-        data = request.get_json(silent=True) or {}
-        user = check_login(data.get("brugernavn", ""), data.get("adgangskode", ""))
-        if user is None:
-            abort(401)
-        return jsonify(token=create_token(user))
+    @app.input({"username": String(required=True), "password": String(required=True)})
+    def token(json_data):
+        employee = check_login(json_data["username"], json_data["password"])
+        if employee is None:
+            abort(401, "Forkert brugernavn eller adgangskode")
+        return {"token": create_token(employee)}
 
-    @app.get("/api/borgere")
-    def borgere():
-        require_token()
-        return jsonify(repository.hent_borgere())
+    @app.get("/api/citizens")
+    @app.auth_required(auth)
+    def citizens():
+        return repository.get_citizens()
 
-    @app.get("/api/maalinger")
-    def maalinger():
-        require_token()
-        return jsonify(repository.hent_maalinger(request.args.get("borger", type=int)))
+    @app.get("/api/measurements")
+    @app.auth_required(auth)
+    def measurements():
+        return repository.get_measurements(request.args.get("citizen", type=int))
 
-    @app.get("/api/doser")
-    def doser():
-        require_token()
-        return jsonify(repository.hent_doser_i_dag(request.args.get("borger", type=int)))
+    @app.get("/api/doses")
+    @app.auth_required(auth)
+    def doses():
+        return repository.get_doses_today(request.args.get("citizen", type=int))
 
-    @app.get("/api/alarmer")
-    def alarmer():
-        require_token()
-        return jsonify(repository.hent_alarmer(request.args.get("borger", type=int)))
+    @app.get("/api/alarms")
+    @app.auth_required(auth)
+    def alarms():
+        return repository.get_alarms(request.args.get("citizen", type=int))
 
-    @app.post("/api/akut/<int:dosis_id>/godkend")
-    def godkend_akut(dosis_id):
-        user = require_token("sundhedspersonale")
-        if not udlever(dosis_id, user["medarbejder_id"]):
-            return jsonify(error="Dosis kan ikke udleveres"), 409
-        return jsonify(status="udleveret"), 201
+    @app.post("/api/urgent/<int:dose_id>/approve")
+    @app.auth_required(auth, roles=["health_staff"])
+    def approve_urgent(dose_id):
+        if not dispense(dose_id, auth.current_user["employee_id"]):
+            abort(409, "Dosis kan ikke udleveres")
+        return {"status": "Udleveret"}, 201
 
-    @app.post("/api/paamindelse/<int:borger_id>")
-    def paamindelse(borger_id):
-        require_token("sundhedspersonale")
-        if not send_paamindelse(borger_id):
-            return jsonify(error="Borgeren har intet armbånd"), 404
-        return jsonify(status="sendt"), 202
+    @app.post("/api/reminder/<int:citizen_id>")
+    @app.auth_required(auth, roles=["health_staff"])
+    def reminder(citizen_id):
+        if not send_reminder(citizen_id):
+            abort(404, "Borgeren har intet armbånd")
+        return {"status": "Sendt"}, 202
 
     return app
