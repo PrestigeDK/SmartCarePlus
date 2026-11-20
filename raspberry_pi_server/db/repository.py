@@ -1,8 +1,9 @@
 """Validering af beskeder og alle forespørgsler til databasen.
 
 Alle beskeder tjekkes med regex, før de gemmes. SQL skrives som t-strings,
-så psycopg sender værdierne som parametre og ikke som tekst (beskytter mod SQL injection).
-Hver funktion åbner en forbindelse, kører én sætning og lukker forbindelsen igen.
+så psycopg sender værdierne som parametre og ikke som tekst,
+hvilket beskytter mod SQL injection. Hver funktion åbner en forbindelse,
+kører én sætning og lukker forbindelsen igen.
 """
 
 import re
@@ -23,7 +24,6 @@ TEMP_MIN, TEMP_MAX = 20.0, 45.0
 
 def validate_measurement(message: str) -> dict | None:
     """Returnerer målingen som dict, eller None hvis den er ugyldig.
-
     Fx "ID:1;HR:72;TEMP:33.4;BAT:87".
     """
     match = MEASUREMENT.fullmatch(message)
@@ -33,18 +33,23 @@ def validate_measurement(message: str) -> dict | None:
     pulse = int(match["pulse"])
     skin_temperature = float(match["skin_temperature"])
     battery = int(match["battery"])
-    if not (PULSE_MIN <= pulse <= PULSE_MAX
-            and TEMP_MIN <= skin_temperature <= TEMP_MAX
-            and battery <= 100):
+    if not (
+        PULSE_MIN <= pulse <= PULSE_MAX
+        and TEMP_MIN <= skin_temperature <= TEMP_MAX
+        and battery <= 100
+    ):
         return None
 
-    return {"device_id": int(match["device_id"]), "pulse": pulse,
-            "skin_temperature": skin_temperature, "battery": battery}
+    return {
+        "device_id": int(match["device_id"]),
+        "pulse": pulse,
+        "skin_temperature": skin_temperature,
+        "battery": battery,
+    }
 
 
 def validate_rfid(message: str) -> str | None:
     """Returnerer brikkens UID, eller None hvis beskeden er ugyldig.
-
     (?!...) afviser "00 00 00 00", som RC522 sender ved fejllæsning.
     """
     match = RFID.fullmatch(message)
@@ -52,7 +57,9 @@ def validate_rfid(message: str) -> str | None:
 
 
 def validate_receipt(message: str) -> int | None:
-    """Returnerer dose_id fra pilleboksens kvittering, fx "UDLEVERET:12", eller None."""
+    """
+    Returnerer dose_id fra pilleboksens kvittering, fx "UDLEVERET:12", eller None.
+    """
     match = RECEIPT.fullmatch(message)
     return int(match["dose_id"]) if match else None
 
@@ -90,7 +97,9 @@ def save_rfid_scan(device_id: int, uid: str, employee_id: int | None) -> None:
 
 
 def register_dispensing(dose_id: int, approved_by: int | None = None) -> None:
-    """Databasen afviser ukendte, for tidlige, dobbelte og ikke godkendte akutte doser."""
+    """
+    Databasen afviser ukendte, for tidlige, dobbelte og ikke godkendte akutte doser.
+    """
     _execute(t"CALL register_dispensing({dose_id}, {approved_by})")
 
 
@@ -117,6 +126,8 @@ def get_wristband(citizen_id: int) -> int | None:
 
 
 def get_due_doses() -> list[dict]:
-    """Doser hvis tidspunkt er nået inden for de sidste 10 min. Derefter bliver de en alarm."""
-    return _fetch_all(
-        t"SELECT d.dose_id, d.citizen_id FROM dose d "
+    """
+    Doser hvis tidspunkt er nået inden for de sidste 10 min.
+    Derefter bliver de en alarm.
+    """
+    return _fetch_all(t"SELECT d.dose_id, d.citizen_id FROM dose d ")
