@@ -1,11 +1,11 @@
-""" Forbindelsen til PostgreSQL"""
+"""Forbindelsen til PostgreSQL"""
 
 import os
 
 import psycopg
 from psycopg.rows import DictRow, dict_row
 
-CONNECT_TIMEOUT = 5  
+CONNECT_TIMEOUT = 5
 
 
 def get_connection() -> psycopg.Connection[DictRow]:
