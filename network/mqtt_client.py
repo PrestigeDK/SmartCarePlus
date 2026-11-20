@@ -1,6 +1,4 @@
 """WiFi og MQTT over TLS til armbåndet.
-
-Kræver umqtt.simple 1.4 eller nyere, som tager imod en SSLContext.
 """
 
 import ssl
