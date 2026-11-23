@@ -29,6 +29,9 @@ CREATE TABLE measurement (
     battery          INTEGER CHECK (battery BETWEEN 0 AND 100)
 );
 
+-- Gør det hurtigt at hente en enheds seneste målinger
+CREATE INDEX ON measurement (device_id, measured_at);
+
 CREATE TABLE dose (
     dose_id      SERIAL PRIMARY KEY,
     citizen_id   INTEGER NOT NULL REFERENCES citizen(citizen_id),
@@ -110,7 +113,7 @@ GRANT USAGE ON SEQUENCE measurement_measurement_id_seq,
                         dispensing_dispensing_id_seq TO smartcare_app;
 GRANT EXECUTE ON PROCEDURE register_dispensing TO smartcare_app;
 
--- Testdata. Medarbejdere oprettes med create_user.py
+-- Testdata. Medarbejdere oprettes med INSERT i psql
 INSERT INTO citizen (name) VALUES ('Testborger');
 
 INSERT INTO device (citizen_id, type) VALUES (1, 'wristband'), (1, 'pillbox');
