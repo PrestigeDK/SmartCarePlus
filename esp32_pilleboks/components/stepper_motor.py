@@ -1,26 +1,63 @@
-# Stepper motor control for 28BYJ-48
+"""
+Stepmotor modul til SmartCare+ pilleboks.
+Håndterer styring af en 28BYJ-48 stepmotor via ULN2003-driver på ESP32.
+"""
+
+import time
+
 from machine import Pin
-from time import sleep_ms
 
-IN1 = Pin(32, Pin.OUT)
-IN2 = Pin(33, Pin.OUT)
-IN3 = Pin(25, Pin.OUT)
-IN4 = Pin(26, Pin.OUT)
-pins = [IN1, IN2, IN3, IN4]
+# Fuldstep med én spole ad gangen. 512 sekvenser giver én hel omgang
+STEP_SEQUENCE = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))
 
-sequence = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]
-rev_sequence = sequence[::-1]
 
-def rotate_motor(steps=512, clockwise=True):
-    """Rotates the stepper motor a specific number of steps."""
-    seq_to_use = sequence if clockwise else rev_sequence
-    
-    for _ in range(steps):
-        for step in seq_to_use:
-            for i in range(4):
-                pins[i].value(step[i])
-            sleep_ms(2)
-            
-    # Turn off coils to prevent heating
-    for p in pins:
-        p.value(0)
+class StepperMotor:
+    """
+    Klasse til at dreje pilleboksens karrusel med en stepmotor.
+    """
+
+    def __init__(self, pin_numbers: tuple = (16, 17, 18, 19), step_delay_ms: int = 2):
+        """
+        Initialiserer de fire styrepins (IN1-IN4 på ULN2003) og slukker spolerne.
+
+        Args:
+            pin_numbers (tuple): GPIO-pinnumrene for IN1, IN2, IN3 og IN4.
+            step_delay_ms (int): Pause mellem hvert trin. Lavere giver hurtigere motor.
+
+        Raises:
+            RuntimeError: Hvis pins ikke kan initialiseres.
+        """
+        self.step_delay_ms = step_delay_ms
+
+        try:
+            self.pins = [Pin(number, Pin.OUT) for number in pin_numbers]
+        except Exception as e:
+            raise RuntimeError(f"Kunne ikke initialisere StepperMotor: {e}") from e
+
+        self.release()
+
+    def rotate(self, steps: int = 512, clockwise: bool = True) -> None:
+        """
+        Drejer motoren og slukker spolerne bagefter, så motoren ikke bliver varm.
+
+        Args:
+            steps (int): Antal sekvenser á fire trin. 512 svarer til én omgang.
+            clockwise (bool): True for med uret, False for mod uret.
+        """
+        sequence = STEP_SEQUENCE if clockwise else STEP_SEQUENCE[::-1]
+
+        try:
+            for _ in range(steps):
+                for step in sequence:
+                    for pin, value in zip(self.pins, step):
+                        pin.value(value)
+                    time.sleep_ms(self.step_delay_ms)
+        finally:
+            self.release()
+
+    def release(self) -> None:
+        """
+        Slukker alle spoler.
+        """
+        for pin in self.pins:
+            pin.value(0)

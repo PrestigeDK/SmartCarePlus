@@ -2,7 +2,7 @@
 set -euo pipefail
 
 SERVICES=("postgresql" "mosquitto" "smartcare-backend")
-UART_DEVICE="/dev/ttyUSB0"
+UART_DEVICE="/dev/serial0"
 HEALTH_URL="https://localhost:5000/api/health"
 
 # 1. Tjek og genstart kritiske services, hvis de er gået ned

@@ -12,24 +12,26 @@ SmartCare-Plus/
 ├── docs/                         # Dokumentation, diagrammer, referater og bilag
 │
 ├── esp32_armbaand/               # Kode til armbånd (Klient)
-│   ├── main.py                   # Entry point der starter tråde/loops
-│   ├── sensors/                
-│   │   ├── lmt87.py              # Aflæsning af hudtemperatur
+│   ├── main.py                   # Entry point: måler, sender og lytter efter påmindelser
+│   ├── config_example.py         # Kopiéres til config.py (WiFi/MQTT-login, ignoreres af git)
+│   ├── sensors/
+│   │   ├── lmt84.py              # Aflæsning af hudtemperatur
 │   │   ├── pulsesensor.py        # Aflæsning og beregning af puls
 │   │   └── lipo_battery.py       # ADC aflæsning af 3.7v batteriniveau
 │   ├── actuators/
 │   │   └── vibration_motor.py    # Styring af FIT0774 vibrationsmotor
-│   └── network/
-│       └── mqtt_client.py        # Håndtering af WIFI og MQTT transmission
+│   └── communication/
+│       ├── wifi_connection.py    # Forbindelse til WiFi
+│       └── mqtt_connection.py    # MQTT over TLS: målinger ud, påmindelser ind
 │
 ├── esp32_pilleboks/              # Kode til pilleboks (Klient på Educaboard)
 │   ├── main.py                   # Entry point der styrer logik for udlevering
-│   ├── components/             
+│   ├── components/
 │   │   ├── stepper_motor.py      # Styring af 28BYJ-48 via ULN2003
-│   │   ├── rfid_rc522.py         # Aflæsning af RFID tags 
-│   │   └── lcd_display.py        # Styring af Educaboard LCD display
+│   │   ├── rfid_rc522.py         # Aflæsning af UID fra RFID-brikker (RC522)
+│   │   └── lcd_display.py        # Educaboardets 20x4 LCD (kræver gpio_lcd.py + lcd_api.py)
 │   └── communication/
-│       └── uart_handler.py       # Threading til UART kommunikation
+│       └── uart_connection.py    # Linjebaseret UART til Raspberry Pi
 │
 ├── raspberry_pi_server/          # Python backend og server-infrastruktur
 │   ├── api/                      # REST API endpoints
@@ -55,7 +57,20 @@ SmartCare-Plus/
 └── README.md                     # Projektbeskrivelse og setup-guide
 ```
 
-## 2. Kodestandard
+## 2. Kommunikationsprotokol
+
+Alle beskeder er ASCII-tekst. UART sender én besked pr. linje (`\n`, 115200 baud).
+
+| Fra → Til | Kanal | Besked | Betydning |
+|---|---|---|---|
+| Armbånd → Pi | MQTT `smartcare/{device_id}/measurement` | `ID:1;HR:72;TEMP:33.4;BAT:87` | Måling hvert 30. sekund |
+| Pi → Armbånd | MQTT `smartcare/{device_id}/reminder` | `VIBRATE` | Påmindelse om medicin |
+| Pi → Pilleboks | UART | `DISPENSE:{dose_id}` | Udlevér dosis (databasen har godkendt) |
+| Pilleboks → Pi | UART | `DISPENSED:{dose_id}` / `ERROR:{dose_id}` | Kvittering / udlevering fejlede |
+| Pilleboks → Pi | UART | `RFID:A1 B2 C3 D4` | Personale har scannet en brik |
+| Pi → Pilleboks | UART | `ACCESS:OK` / `ACCESS:DENIED` | Svar på scanning. Ved OK udleveres en ventende akut dosis |
+
+## 3. Kodestandard
 
 Al kode der skrives til projektet skal overholde følgende principper (Dog mest fokus på funktionalitet, sikkerhed og robusthed):
 
@@ -87,7 +102,7 @@ Al kode der skrives til projektet skal overholde følgende principper (Dog mest 
 
   * Følsomme oplysninger (database-passwords, API-nøgler) skal placeres i `.env` filen, som er tilføjet til `.gitignore`.
 
-## 3. Git Workflow og Guide til Visual Studio Code
+## 4. Git Workflow og Guide til Visual Studio Code
 
 Projektet benytter tre niveauer af branches:
 

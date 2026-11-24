@@ -4,7 +4,7 @@
 *.key
 secret.py
 
-pycache/
+__pycache__/
 *.py[cod]
 *$py.class
 *.so
@@ -20,7 +20,10 @@ Pipfile.lock
 htmlcov/
 .tox/
 
-Logs og databaser (til lokal test)
+# Logs og databaser (til lokal test)
 *.log
 *.sqlite3
 *.db
+
+# Adgangskoder på ESP32 (se config_example.py)
+esp32_*/config.py

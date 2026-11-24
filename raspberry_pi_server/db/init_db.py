@@ -1,4 +1,5 @@
-"""Opretter databasen ud fra schema.sql.
+"""
+Opretter SmartCare+ databasen ud fra schema.sql.
 
 Køres en gang som databasens ejer fra mappen raspberry_pi_server:
     DATABASE_URL=postgresql://postgres@localhost/smartcare python -m db.init_db
@@ -14,7 +15,12 @@ SCHEMA = Path(__file__).with_name("schema.sql")
 
 
 def init_db() -> None:
-    """Kører hele schema.sql som én transaktion: alt oprettes, eller intet gør."""
+    """
+    Kører hele schema.sql som én transaktion: alt oprettes, eller intet gør.
+
+    Raises:
+        psycopg.Error: Hvis en af sætningerne i schema.sql fejler.
+    """
     with get_connection() as conn, conn.transaction():
         conn.execute(SCHEMA.read_text(encoding="utf-8"))
 

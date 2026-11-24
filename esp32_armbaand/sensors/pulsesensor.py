@@ -14,15 +14,22 @@ class PulseSensor:
     """
 
     def __init__(
-        self, pin_number: int = 9, threshold_high: int = 2200, threshold_low: int = 1900
+        self,
+        pin_number: int = 39,
+        threshold_high: int = 2200,
+        threshold_low: int = 1900,
     ):
         """
         Initialiserer sensoren med den angivne GPIO-pin og opsætter ADC.
 
         Args:
             pin_number (int): GPIO-pinnummeret som sensoren er forbundet til.
+                Skal være en ADC1-pin (32-39), da ADC2 ikke virker sammen med WiFi.
             threshold_high (int): ADC-værdi der definerer toppen af et hjerteslag.
             threshold_low (int): ADC-værdi der definerer bunden, hvor slaget er forbi.
+
+        Raises:
+            RuntimeError: Hvis ADC ikke kan initialiseres på den angivne pin.
         """
         self.threshold_high = threshold_high
         self.threshold_low = threshold_low
@@ -34,7 +41,7 @@ class PulseSensor:
         except Exception as e:
             raise RuntimeError(
                 f"Kunne ikke initialisere PulseSensor på pin {pin_number}: {e}"
-            )
+            ) from e
 
     def calculate_bpm(self, duration_sec: int = 10) -> int:
         """
@@ -49,11 +56,11 @@ class PulseSensor:
         """
         beats = 0
         is_above_threshold = False
-        start_time = time.ticks_ms()
-        end_time = start_time + (duration_sec * 1000)
+        end_time = time.ticks_add(time.ticks_ms(), duration_sec * 1000)
 
         try:
-            while time.ticks_ms() < end_time:
+            # ticks_diff håndterer, at ticks_ms() løber rundt efter ca. 12 dage
+            while time.ticks_diff(end_time, time.ticks_ms()) > 0:
                 # Læs analog spænding fra sensoren (0-4095)
                 signal_value = self.adc.read()
 
