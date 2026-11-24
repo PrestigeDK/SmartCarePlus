@@ -69,6 +69,34 @@ def create_app(
         """Bruges til at begrænse endpoints til bestemte roller."""
         return employee["role"]
 
+    def get_session_employee() -> dict | None:
+        """Returnerer den medarbejder, der er logget ind i browseren, eller None."""
+        return verify_token(session.get("token"))
+
+    def require_staff_form() -> dict:
+        """
+        Tjekker at en formular kommer fra en indlogget sundhedsmedarbejder.
+        CSRF-tokenet sikrer, at formularen er sendt fra vores eget dashboard.
+
+        Returns:
+            dict: Medarbejderen der har sendt formularen.
+        """
+        employee = get_session_employee()
+        if employee is None:
+            abort(401, "Du er ikke logget ind")
+        if not secrets.compare_digest(
+            request.form.get("csrf_token", ""), session.get("csrf_token", "")
+        ):
+            abort(400, "Ugyldig formular")
+        if employee["role"] != "health_staff":
+            abort(403, "Kun sundhedspersonale må gøre dette")
+        return employee
+
+    def back_to_dashboard():
+        """Sender brugeren tilbage til dashboardet for den samme borger."""
+        citizen_id = request.form.get("citizen", type=int)
+        return redirect(url_for("dashboard", citizen=citizen_id))
+
     @app.route("/login", methods=["GET", "POST"])
     def login():
         """Viser login-siden og logger ind med brugernavn og adgangskode."""
@@ -78,25 +106,70 @@ def create_app(
             )
             if employee:
                 session["token"] = create_token(employee)
+                session["csrf_token"] = secrets.token_urlsafe(32)
                 return redirect(url_for("dashboard"))
-            flash("Forkert brugernavn eller adgangskode.")
+            flash("Forkert brugernavn eller adgangskode.", "error")
         return render_template("login.html")
 
     @app.get("/logout")
     def logout():
         """Sletter tokenet og sender brugeren tilbage til login."""
         tokens.pop(session.pop("token", None), None)
+        session.pop("csrf_token", None)
         return redirect(url_for("login"))
 
     @app.get("/")
     @app.get("/dashboard")
     def dashboard():
-        """Viser dashboardet, hvis brugeren er logget ind."""
-        token = session.get("token")
-        employee = verify_token(token)
+        """Viser den valgte borgers målinger, doser og alarmer. Kræver login."""
+        employee = get_session_employee()
         if employee is None:
             return redirect(url_for("login"))
-        return render_template("dashboard.html", employee=employee, token=token)
+
+        citizens = repository.get_citizens()
+        citizen_id = request.args.get("citizen", type=int)
+        if citizen_id is None and citizens:
+            citizen_id = citizens[0]["citizen_id"]
+
+        measurements = []
+        doses = []
+        alarms = []
+        if citizen_id is not None:
+            measurements = repository.get_measurements(citizen_id)
+            doses = repository.get_doses_today(citizen_id)
+            alarms = repository.get_alarms(citizen_id)
+
+        return render_template(
+            "dashboard.html",
+            employee=employee,
+            is_health_staff=employee["role"] == "health_staff",
+            csrf_token=session.get("csrf_token", ""),
+            citizens=citizens,
+            citizen_id=citizen_id,
+            latest=measurements[0] if measurements else None,
+            doses=doses,
+            alarms=alarms,
+        )
+
+    @app.post("/dashboard/urgent/<int:dose_id>/approve")
+    def dashboard_approve_urgent(dose_id: int):
+        """Dashboardets knap til at godkende og udlevere en akut dosis."""
+        employee = require_staff_form()
+        if dispense(dose_id, employee["employee_id"]):
+            flash("Dosis er godkendt og sendt til pilleboksen.", "success")
+        else:
+            flash("Dosis kan ikke udleveres.", "error")
+        return back_to_dashboard()
+
+    @app.post("/dashboard/reminder/<int:citizen_id>")
+    def dashboard_reminder(citizen_id: int):
+        """Dashboardets knap til at få borgerens armbånd til at vibrere."""
+        require_staff_form()
+        if send_reminder(citizen_id):
+            flash("Påmindelse sendt til armbåndet.", "success")
+        else:
+            flash("Borgeren har intet armbånd.", "error")
+        return back_to_dashboard()
 
     @app.post("/api/token")
     @app.input({"username": String(required=True), "password": String(required=True)})

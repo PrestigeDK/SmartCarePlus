@@ -1,26 +1,27 @@
-# SundhedsDashboard – Flask-demo
+# SmartCare+ dashboard
 
-En enkel demo med:
-- Login for Admin og Sundhedspersonale
-- Dagens medicinplan og status: Udleveret, Afventer eller Planlagt
-- Seneste puls- og temperaturmålinger
-- Advarsler ved manglende medicinudlevering
-- Responsivt layout til computer og mobil
+Web-dashboard og REST API til sundhedspersonale. Kører som en del af serveren
+og startes fra `raspberry_pi_server/main.py`, ikke fra `app.py` alene.
 
-## Start projektet
+## Funktioner
 
-1. Installer Python 3.
-2. Åbn terminal i projektmappen.
-3. Opret evt. et virtuelt miljø:
-   `python -m venv venv`
-4. Aktivér miljøet.
-5. Installer Flask:
-   `pip install -r requirements.txt`
-6. Start:
-   `python app.py`
-7. Åbn `http://127.0.0.1:5000`
+- Login med brugernavn og adgangskode (medarbejdere i tabellen `employee`)
+- Valg af borger med seneste puls, temperatur og batteri
+- Dagens doser med status: Udleveret, Afventer eller Planlagt
+- Alarmer ved doser, der ikke er udleveret 10 min efter tidspunktet
+- Kun sundhedspersonale: godkend og udlevér akutte doser og send påmindelse
+  til borgerens armbånd
+- REST API under `/api/` beskyttet med bearer token (`POST /api/token`)
 
-## Demo-login
+## Start
 
-- Admin: `admin` / `admin123`
-- Sundhedspersonale: `personale` / `personale123`
+Fra mappen `raspberry_pi_server` med en udfyldt `.env`:
+
+```bash
+python -m venv venv
+source venv/bin/activate
+pip install -r dashboard/requirements.txt
+python main.py
+```
+
+Åbn derefter `https://<pi-adresse>/`. Kræver Python 3.14 (t-strings i SQL).
