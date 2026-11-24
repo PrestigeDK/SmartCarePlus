@@ -11,8 +11,9 @@ from esp32_armbaand.sensors.pulsesensor import PulseSensor
 from esp32_armbaand.sensors.lmt84 import TemperatureSensor
 from esp32_armbaand.sensors.lipo_battery import LiPoBattery
 
-WIFI_SSID, WIFI_PASS = "dit_ssid", "dit_password"
-MQTT_HOST, MQTT_USER, MQTT_PASS = "din_broker", "din_bruger", "dit_password"
+
+WIFI_SSID, WIFI_PASS = "SmartCare-IoT", "44633056"
+MQTT_HOST, MQTT_USER, MQTT_PASS = "10.0.20.2", "Server", None
 
 def main():
     print("Starter SmartCare+ system...")
@@ -20,7 +21,7 @@ def main():
     # Initialiser hardware med try-except (sikkerhed)
     try:
         motor = Pin(25, Pin.OUT)
-        pulse_sensor = PulseSensor(pin_number=9)
+        pulse_sensor = PulseSensor(pin_number=39)
         temp_sensor = TemperatureSensor(pin=36)
         battery = LiPoBattery(pin=35)
     except Exception as e:
@@ -83,3 +84,4 @@ def main():
 
 if __name__ == "__main__":
     main()
+
