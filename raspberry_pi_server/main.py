@@ -117,6 +117,7 @@ def dispense(dose_id: int, approved_by: int | None = None) -> bool:
         log.warning("Dosis %s afvist: %s", dose_id, error.diag.message_primary)
         return False
 
+    log.info("Sender dosis %s til pilleboksen", dose_id)
     uart_connection.send(f"DISPENSE:{dose_id}")
     return True
 
