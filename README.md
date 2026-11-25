@@ -28,6 +28,7 @@ SmartCare-Plus/
 │   ├── main.py                   # Entry point der styrer logik for udlevering
 │   ├── components/
 │   │   ├── stepper_motor.py      # Styring af 28BYJ-48 via ULN2003
+│   │   ├── carousel.py           # 4 rum á 90°: nød-rum + 3 planlagte, husker position
 │   │   ├── rfid_rc522.py         # Aflæsning af UID fra RFID-brikker (RC522)
 │   │   └── lcd_display.py        # Educaboardets 20x4 LCD (kræver gpio_lcd.py + lcd_api.py)
 │   └── communication/
@@ -65,7 +66,8 @@ Alle beskeder er ASCII-tekst. UART sender én besked pr. linje (`\n`, 115200 bau
 |---|---|---|---|
 | Armbånd → Pi | MQTT `smartcare/{device_id}/measurement` | `ID:1;HR:72;TEMP:33.4;BAT:87` | Måling hvert 30. sekund |
 | Pi → Armbånd | MQTT `smartcare/{device_id}/reminder` | `VIBRATE` | Påmindelse om medicin |
-| Pi → Pilleboks | UART | `DISPENSE:{dose_id}` | Udlevér dosis (databasen har godkendt) |
+| Pi → Pilleboks | UART | `DISPENSE:{dose_id}` | Udlevér planlagt dosis: drej frem til næste planlagte rum (databasen har godkendt) |
+| Pi → Pilleboks | UART | `DISPENSE:{dose_id}:URGENT` | Udlevér akut dosis: drej frem til nød-rummet (godkendt af sundhedspersonale) |
 | Pilleboks → Pi | UART | `DISPENSED:{dose_id}` / `ERROR:{dose_id}` | Kvittering / udlevering fejlede |
 | Pilleboks → Pi | UART | `RFID:A1 B2 C3 D4` | Personale har scannet en brik |
 | Pi → Pilleboks | UART | `ACCESS:OK` / `ACCESS:DENIED` | Svar på scanning. Ved OK udleveres en ventende akut dosis |

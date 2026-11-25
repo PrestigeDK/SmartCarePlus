@@ -117,8 +117,13 @@ def dispense(dose_id: int, approved_by: int | None = None) -> bool:
         log.warning("Dosis %s afvist: %s", dose_id, error.diag.message_primary)
         return False
 
-    log.info("Sender dosis %s til pilleboksen", dose_id)
-    uart_connection.send(f"DISPENSE:{dose_id}")
+    # Akutte doser ligger i nød-rummet, så pilleboksen skal vide hvilken slags det er
+    if repository.is_urgent_dose(dose_id):
+        log.info("Sender akut dosis %s til pilleboksens nød-rum", dose_id)
+        uart_connection.send(f"DISPENSE:{dose_id}:URGENT")
+    else:
+        log.info("Sender dosis %s til pilleboksen", dose_id)
+        uart_connection.send(f"DISPENSE:{dose_id}")
     return True
 
 

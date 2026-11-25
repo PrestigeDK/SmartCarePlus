@@ -3,7 +3,8 @@ UART modul til SmartCare+ pilleboks.
 Håndterer kommunikationen med Raspberry Pi. Én besked pr. linje.
 
 Protokol:
-    Pi -> pilleboks:  "DISPENSE:12", "ACCESS:OK", "ACCESS:DENIED"
+    Pi -> pilleboks:  "DISPENSE:12", "DISPENSE:12:URGENT" (nød-rum),
+                      "ACCESS:OK", "ACCESS:DENIED"
     pilleboks -> Pi:  "DISPENSED:12", "ERROR:12", "RFID:A1 B2 C3 D4"
 """
 

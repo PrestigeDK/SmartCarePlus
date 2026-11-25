@@ -9,11 +9,11 @@ import time
 from machine import reset
 
 from communication.uart_connection import UARTConnection
+from components.carousel import URGENT_COMPARTMENT, Carousel
 from components.lcd_display import LCDDisplay
 from components.rfid_rc522 import RFIDReader
 from components.stepper_motor import StepperMotor
 
-DISPENSE_STEPS = 512
 MAX_DISPENSE_ATTEMPTS = 3
 RETRY_DELAY_MS = 1000
 MESSAGE_DELAY_MS = 2000
@@ -49,23 +49,27 @@ def restart(lcd: LCDDisplay) -> None:
     reset()
 
 
-def dispense(motor: StepperMotor, lcd: LCDDisplay) -> bool:
+def dispense(carousel: Carousel, lcd: LCDDisplay, urgent: bool) -> bool:
     """
-    Drejer karrusellen én position. Prøver igen op til MAX_DISPENSE_ATTEMPTS gange.
+    Drejer karrusellen til næste planlagte rum eller til nød-rummet.
+    Prøver igen op til MAX_DISPENSE_ATTEMPTS gange.
 
     Args:
-        motor (StepperMotor): Motoren der drejer karrusellen.
+        carousel (Carousel): Karrusellen der drejes.
         lcd (LCDDisplay): Displayet der viser forsøgene.
+        urgent (bool): True for en akut dosis, som ligger i nød-rummet.
 
     Returns:
         bool: True hvis medicinen blev udleveret.
     """
+    title = "Udleverer nød-dosis" if urgent else "Udleverer medicin"
     for attempt in range(1, MAX_DISPENSE_ATTEMPTS + 1):
         try:
-            lcd.show_message(
-                "Udleverer medicin", f"Forsøg {attempt}/{MAX_DISPENSE_ATTEMPTS}"
-            )
-            motor.rotate(DISPENSE_STEPS, clockwise=True)
+            lcd.show_message(title, f"Forsøg {attempt}/{MAX_DISPENSE_ATTEMPTS}")
+            if urgent:
+                carousel.move_to_urgent()
+            else:
+                carousel.move_to_next_scheduled()
             return True
         except Exception as e:
             print(f"Fejl ved udlevering (forsøg {attempt}): {e}")
@@ -75,26 +79,33 @@ def dispense(motor: StepperMotor, lcd: LCDDisplay) -> bool:
 
 
 def handle_command(
-    command: str, motor: StepperMotor, lcd: LCDDisplay, uart: UARTConnection
+    command: str, carousel: Carousel, lcd: LCDDisplay, uart: UARTConnection
 ) -> None:
     """
     Udfører én kommando fra Raspberry Pi.
 
     Args:
-        command (str): Kommandoen, fx "DISPENSE:12" eller "ACCESS:OK".
-        motor (StepperMotor): Motoren der drejer karrusellen.
+        command (str): Kommandoen, fx "DISPENSE:12", "DISPENSE:12:URGENT"
+            eller "ACCESS:OK".
+        carousel (Carousel): Karrusellen der drejes ved udlevering.
         lcd (LCDDisplay): Displayet der viser status.
         uart (UARTConnection): Forbindelsen svaret sendes på.
     """
     if command.startswith("DISPENSE:"):
-        dose_id = command[len("DISPENSE:") :]
-        if not dose_id.isdigit():
-            print(f"Ugyldigt dose_id: {command}")
+        parts = command.split(":")
+        dose_id = parts[1]
+        urgent = parts[2:] == ["URGENT"]
+        if not dose_id.isdigit() or len(parts) > 3 or (len(parts) == 3 and not urgent):
+            print(f"Ugyldig kommando: {command}")
             return
 
-        if dispense(motor, lcd):
+        if dispense(carousel, lcd, urgent):
             uart.send(f"DISPENSED:{dose_id}")
-            lcd.show_message("Medicin klar", "Hent venligst")
+            compartment = carousel.compartment
+            name = (
+                "Nød-rum" if compartment == URGENT_COMPARTMENT else f"Rum {compartment}"
+            )
+            lcd.show_message("Medicin klar", "Hent venligst", name)
         else:
             print(f"Udlevering af dosis {dose_id} fejlede efter flere forsøg")
             uart.send(f"ERROR:{dose_id}")
@@ -133,7 +144,7 @@ def main() -> None:
         lcd.show_message("SmartCare+", "Starter RFID...")
         rfid = RFIDReader()
         lcd.show_message("SmartCare+", "Starter motor...")
-        motor = StepperMotor()
+        carousel = Carousel(StepperMotor())
         lcd.show_message("SmartCare+", "Starter UART...")
         uart = UARTConnection()
     except RuntimeError as e:
@@ -150,7 +161,7 @@ def main() -> None:
             # 1. Kommandoer fra Raspberry Pi
             command = uart.read_line()
             if command:
-                handle_command(command.upper(), motor, lcd, uart)
+                handle_command(command.upper(), carousel, lcd, uart)
 
             # 2. Personalets RFID-brik. Serveren afgør, om den godkendes
             uid = rfid.read_uid()

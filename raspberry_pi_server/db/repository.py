@@ -251,6 +251,20 @@ def get_due_doses(pillbox_id: int) -> list[dict]:
     )
 
 
+def is_urgent_dose(dose_id: int) -> bool:
+    """
+    Tjekker om en dosis er akut. Akutte doser ligger i pilleboksens nød-rum.
+
+    Args:
+        dose_id (int): Dosen.
+
+    Returns:
+        bool: True hvis dosen er akut.
+    """
+    row = _fetch_one(t"SELECT urgent FROM dose WHERE dose_id = {dose_id}")
+    return bool(row and row["urgent"])
+
+
 def get_pending_urgent_dose(pillbox_id: int) -> int | None:
     """
     Finder den ældste akutte dosis, der venter på godkendelse fra personalet.

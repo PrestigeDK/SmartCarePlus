@@ -7,7 +7,11 @@ import time
 
 from machine import Pin
 
-# Fuldstep med én spole ad gangen. 512 sekvenser giver én hel omgang
+# 28BYJ-48 har 32 fuldtrin pr. omgang på motoren og et gear på ca. 1:63,68.
+# Det giver 2037,9 trin pr. omgang på akslen, så 2048 ville dreje lidt for langt
+STEPS_PER_REVOLUTION = 2038
+
+# Fuldstep med én spole ad gangen
 STEP_SEQUENCE = ((1, 0, 0, 0), (0, 1, 0, 0), (0, 0, 1, 0), (0, 0, 0, 1))
 
 
@@ -28,6 +32,9 @@ class StepperMotor:
             RuntimeError: Hvis pins ikke kan initialiseres.
         """
         self.step_delay_ms = step_delay_ms
+        # Husker hvilken spole der var tændt sidst, så næste drejning fortsætter
+        # præcis derfra og hverken springer et trin over eller tager et ekstra
+        self.phase = 0
 
         try:
             self.pins = [Pin(number, Pin.OUT) for number in pin_numbers]
@@ -36,22 +43,22 @@ class StepperMotor:
 
         self.release()
 
-    def rotate(self, steps: int = 512, clockwise: bool = True) -> None:
+    def rotate(self, steps: int, clockwise: bool = True) -> None:
         """
         Drejer motoren og slukker spolerne bagefter, så motoren ikke bliver varm.
 
         Args:
-            steps (int): Antal sekvenser á fire trin. 512 svarer til én omgang.
+            steps (int): Antal trin. STEPS_PER_REVOLUTION svarer til én omgang.
             clockwise (bool): True for med uret, False for mod uret.
         """
-        sequence = STEP_SEQUENCE if clockwise else STEP_SEQUENCE[::-1]
+        direction = 1 if clockwise else -1
 
         try:
             for _ in range(steps):
-                for step in sequence:
-                    for pin, value in zip(self.pins, step):
-                        pin.value(value)
-                    time.sleep_ms(self.step_delay_ms)
+                self.phase = (self.phase + direction) % len(STEP_SEQUENCE)
+                for pin, value in zip(self.pins, STEP_SEQUENCE[self.phase]):
+                    pin.value(value)
+                time.sleep_ms(self.step_delay_ms)
         finally:
             self.release()
 
