@@ -171,6 +171,19 @@ def create_app(
             flash("Borgeren har intet armbånd.", "error")
         return back_to_dashboard()
 
+    @app.get("/api/health")
+    def health():
+        """
+        Bruges af health_check.sh. Kræver ikke login og viser ingen data.
+        Svarer 503, hvis databasen ikke kan nås.
+        """
+        try:
+            repository.check_database()
+        except Exception:
+            app.logger.exception("Health check: databasen svarer ikke")
+            abort(503, "Databasen svarer ikke")
+        return {"status": "ok"}
+
     @app.post("/api/token")
     @app.input({"username": String(required=True), "password": String(required=True)})
     def token(json_data):

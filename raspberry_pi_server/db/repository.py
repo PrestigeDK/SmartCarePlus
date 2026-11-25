@@ -275,6 +275,16 @@ def get_pending_urgent_dose(pillbox_id: int) -> int | None:
 # ---------- REST API ----------
 
 
+def check_database() -> None:
+    """
+    Tjekker at databasen svarer. Bruges af health check.
+
+    Raises:
+        psycopg.Error: Hvis databasen ikke kan nås.
+    """
+    _execute(t"SELECT 1")
+
+
 def get_citizens() -> list[dict]:
     """
     Henter alle borgere.

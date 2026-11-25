@@ -118,16 +118,27 @@ def main() -> None:
     """
     Initialiserer hardware og kører hovedløkken. Ved uventede fejl genstartes ESP32'en.
     """
+    try:
+        lcd = LCDDisplay()
+    except RuntimeError as e:
+        print(f"Fejl ved initialisering af LCD: {e}")
+        return
+
+    # LCD'en sættes op først, så opstart og fejl kan ses uden USB eller Pi
+    lcd.show_message("SmartCare+", "Starter...")
     print(f"Starter SmartCare+ pilleboks om {STARTUP_DELAY_SEC} sek. Ctrl-C afbryder.")
     time.sleep(STARTUP_DELAY_SEC)
 
     try:
-        lcd = LCDDisplay()
+        lcd.show_message("SmartCare+", "Starter RFID...")
         rfid = RFIDReader()
+        lcd.show_message("SmartCare+", "Starter motor...")
         motor = StepperMotor()
+        lcd.show_message("SmartCare+", "Starter UART...")
         uart = UARTConnection()
     except RuntimeError as e:
         print(f"Fejl ved initialisering af hardware: {e}")
+        lcd.show_message("Fejl ved opstart", str(e)[:20], str(e)[20:40], str(e)[40:60])
         return
 
     show_ready(lcd)

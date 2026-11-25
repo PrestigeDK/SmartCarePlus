@@ -66,8 +66,8 @@ class UARTConnection:
         with self.lock:
             try:
                 self.serial.write((text + "\n").encode())
-            except serial.SerialException:
-                log.exception("Kunne ikke sende %r til pilleboksen", text)
+            except serial.SerialException as error:
+                log.warning("Kunne ikke sende %r til pilleboksen: %s", text, error)
 
     def _read_loop(self) -> None:
         """
@@ -76,8 +76,9 @@ class UARTConnection:
         while True:
             try:
                 line = self.serial.readline().decode(errors="replace").strip()
-            except serial.SerialException:
-                log.exception("Forbindelsen til pilleboksen er tabt. Prøver igen.")
+            except serial.SerialException as error:
+                # Én linje i loggen er nok. En traceback siger intet nyt her
+                log.warning("Forbindelsen til pilleboksen er tabt: %s", error)
                 self._reopen()
                 continue
 
@@ -86,12 +87,14 @@ class UARTConnection:
 
     def _reopen(self) -> None:
         """
-        Lukker porten og prøver at åbne den igen efter en pause.
+        Lukker porten og prøver at åbne den igen, indtil det lykkes.
         """
-        time.sleep(RETRY_DELAY_SEC)
-        try:
-            self.serial.close()
-            self.serial.open()
-            log.info("Forbindelsen til pilleboksen er genoprettet")
-        except serial.SerialException:
-            pass  # Prøves igen ved næste læsning
+        while True:
+            time.sleep(RETRY_DELAY_SEC)
+            try:
+                self.serial.close()
+                self.serial.open()
+                log.info("Forbindelsen til pilleboksen er genoprettet")
+                return
+            except serial.SerialException:
+                pass  # Prøv igen efter næste pause uden at fylde loggen
