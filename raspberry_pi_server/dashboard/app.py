@@ -155,7 +155,10 @@ def create_app(
     def dashboard_approve_urgent(dose_id: int):
         """Dashboardets knap til at godkende og udlevere en akut dosis."""
         employee = require_staff_form()
-        if dispense(dose_id, employee["employee_id"]):
+        # Planlagte doser udleveres kun af planlæggeren, aldrig manuelt
+        if not repository.is_urgent_dose(dose_id):
+            flash("Kun akutte doser kan godkendes manuelt.", "error")
+        elif dispense(dose_id, employee["employee_id"]):
             flash("Dosis er godkendt og sendt til pilleboksen.", "success")
         else:
             flash("Dosis kan ikke udleveres.", "error")
@@ -220,7 +223,12 @@ def create_app(
     @app.post("/api/urgent/<int:dose_id>/approve")
     @app.auth_required(auth, roles=["health_staff"])
     def approve_urgent(dose_id: int):
-        """Sundhedspersonale godkender og udleverer en akut dosis."""
+        """
+        Sundhedspersonale godkender og udleverer en akut dosis.
+        Planlagte og ukendte doser afvises, før pilleboksen får besked.
+        """
+        if not repository.is_urgent_dose(dose_id):
+            abort(409, "Kun akutte doser kan godkendes manuelt")
         if not dispense(dose_id, auth.current_user["employee_id"]):
             abort(409, "Dosis kan ikke udleveres")
         return {"status": "Udleveret"}, 201
