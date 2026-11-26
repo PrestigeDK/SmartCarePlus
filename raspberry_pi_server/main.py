@@ -139,8 +139,10 @@ def send_reminder(citizen_id: int) -> bool:
     """
     device_id = repository.get_wristband(citizen_id)
     if device_id is None:
+        log.warning("Borger %s har intet armbånd. Påmindelse ikke sendt", citizen_id)
         return False
 
+    log.info("Sender påmindelse til armbånd %s", device_id)
     mqtt_connection.send_reminder(device_id)
     return True
 

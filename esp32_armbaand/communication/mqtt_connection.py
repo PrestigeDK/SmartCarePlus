@@ -7,12 +7,23 @@ Protokol:
     smartcare/{device_id}/reminder     <-  "VIBRATE"
 """
 
+import errno
 import ssl
+import time
 
 import ntptime
 from umqtt.simple import MQTTClient
 
 REMINDER_MESSAGE = b"VIBRATE"
+
+# Brokeren afbryder forbindelsen, hvis den ikke hører fra armbåndet i 1,5 x keepalive.
+# Armbåndet pinger oftere, så en levende forbindelse aldrig bliver lukket
+KEEPALIVE_SEC = 60
+PING_INTERVAL_MS = 30000
+
+# Fejlkoder der ved ikke-blokerende læsning over TLS betyder "ingen data endnu",
+# ikke at forbindelsen er tabt. -26880 er mbedTLS' MBEDTLS_ERR_SSL_WANT_READ
+NO_DATA_ERRORS = (errno.EAGAIN, errno.ETIMEDOUT, -26880)
 
 
 class MQTTConnection:
@@ -54,6 +65,7 @@ class MQTTConnection:
         self.measurement_topic = f"smartcare/{device_id}/measurement".encode()
         self.reminder_topic = f"smartcare/{device_id}/reminder".encode()
         self.client = None
+        self.last_activity = time.ticks_ms()
 
     @property
     def is_connected(self) -> bool:
@@ -69,6 +81,10 @@ class MQTTConnection:
         """
         Synkroniserer uret, opretter TLS-forbindelsen og abonnerer på påmindelser.
         Kræver at der allerede er WiFi-forbindelse.
+
+        Forbindelsen bruger en vedvarende session (clean_session=False). Så gemmer
+        brokeren påmindelser, mens armbåndet er afbrudt, og sender dem, når det
+        forbinder igen.
 
         Raises:
             OSError: Hvis brokeren ikke kan nås, eller certifikatet afvises.
@@ -87,12 +103,14 @@ class MQTTConnection:
             port=self.port,
             user=self.user,
             password=self.password,
+            keepalive=KEEPALIVE_SEC,
             ssl=ssl_context,
         )
         client.set_callback(self._handle_message)
-        client.connect()
+        client.connect(clean_session=False)
         client.subscribe(self.reminder_topic, qos=1)
         self.client = client
+        self.last_activity = time.ticks_ms()
 
     def disconnect(self) -> None:
         """
@@ -121,6 +139,7 @@ class MQTTConnection:
         payload = f"ID:{self.device_id};HR:{pulse};TEMP:{temperature:.1f};BAT:{battery}"
         try:
             self.client.publish(self.measurement_topic, payload.encode(), qos=1)
+            self.last_activity = time.ticks_ms()
             return True
         except OSError as e:
             print(f"Kunne ikke sende måling: {e}")
@@ -129,12 +148,21 @@ class MQTTConnection:
 
     def check_messages(self) -> None:
         """
-        Tjekker uden at blokere, om serveren har sendt en besked.
+        Tjekker uden at blokere, om serveren har sendt en besked, og pinger
+        brokeren, hvis armbåndet ikke har sendt noget i et stykke tid.
         Mistes forbindelsen, lukkes den, så den kan genoprettes.
         """
         try:
+            if time.ticks_diff(time.ticks_ms(), self.last_activity) > PING_INTERVAL_MS:
+                self.client.ping()
+                self.last_activity = time.ticks_ms()
             self.client.check_msg()
         except OSError as e:
+            if e.args and e.args[0] in NO_DATA_ERRORS:
+                # Ingen besked endnu. umqtt sætter ikke socketen tilbage til
+                # blokerende, når læsningen fejler, så det gøres her
+                self.client.sock.setblocking(True)
+                return
             print(f"MQTT-forbindelsen er tabt: {e}")
             self.disconnect()
 
@@ -147,6 +175,12 @@ class MQTTConnection:
             message (bytes): Beskedens indhold.
         """
         if topic == self.reminder_topic and message == REMINDER_MESSAGE:
+            # Tidsstemplet bruges til at måle svartiden i accepttesten (uret er
+            # synkroniseret med NTP, men vises i UTC)
+            now = time.gmtime()
+            print(
+                "Påmindelse modtaget kl. %02d:%02d:%02d UTC" % (now[3], now[4], now[5])
+            )
             if self.on_reminder is not None:
                 self.on_reminder()
         else:
