@@ -15,7 +15,7 @@ SmartCare-Plus/
 │   ├── main.py                   # Entry point: måler, sender og lytter efter påmindelser
 │   ├── config_example.py         # Kopiéres til config.py (WiFi/MQTT-login, ignoreres af git)
 │   ├── sensors/
-│   │   ├── lmt84.py              # Aflæsning af hudtemperatur
+│   │   ├── lmt87.py              # Aflæsning af hudtemperatur
 │   │   ├── pulsesensor.py        # Aflæsning og beregning af puls
 │   │   └── lipo_battery.py       # ADC aflæsning af 3.7v batteriniveau
 │   ├── actuators/

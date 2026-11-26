@@ -11,7 +11,7 @@ from actuators.vibration_motor import VibrationMotor
 from communication.mqtt_connection import MQTTConnection
 from communication.wifi_connection import connect_wifi
 from sensors.lipo_battery import LiPoBattery
-from sensors.lmt84 import TemperatureSensor
+from sensors.lmt87 import TemperatureSensor
 from sensors.pulsesensor import PulseSensor
 
 # GPIO-pins jf. KiCad-diagrammet armbandv3. Analoge sensorer skal sidde på ADC1
