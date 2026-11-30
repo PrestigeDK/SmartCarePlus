@@ -1,4 +1,4 @@
-""Test af valideringen af beskeder fra armbåndet og pilleboksen."""
+"""Test af valideringen af beskeder fra armbåndet og pilleboksen."""
 
 from db.repository import validate_measurement, validate_rfid
 
