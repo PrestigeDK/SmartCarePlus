@@ -1,148 +1,163 @@
-# Retningslinjer for udvikling af SmartCare+
+# SmartCare+
 
-Dette dokument beskriver den fælles mappestruktur, kodestandard og Git-workflow for projektet.
+SmartCare+ er en proof of concept på et IoMT-system (Internet of Medical Things) til borgere, der får medicin i eget hjem. Systemet udleverer medicin automatisk på planlagte tidspunkter, minder borgeren om at tage den og måler løbende puls og hudtemperatur. Sundhedspersonale kan følge med og godkende akut medicin via et web-dashboard.
 
-## 1. Mappestruktur
+Projektet er udviklet på 3. semester af Sundhedsteknologi.
 
-Projektet er opdelt efter hardware-enheder og server-infrastruktur for at isolere ansvarsområder og gøre test nemmere.
+## Funktioner
+
+- **Automatisk medicinudlevering:** en pilleboks med fire rum drejer til næste rum, når en planlagt dosis er forfalden (inden for få sekunder).
+- **Akut medicin med godkendelse:** ét rum er reserveret til akut medicin, som kun udleveres, når sundhedspersonale har godkendt det med RFID-brik eller via dashboardet.
+- **Påmindelser:** armbåndet vibrerer, når det er tid til medicin, eller når personalet sender en påmindelse.
+- **Vitale målinger:** armbåndet måler puls, hudtemperatur og batteriniveau og sender målingerne hvert 30. sekund.
+- **Dashboard og REST API:** personalet ser målinger, dagens doser og alarmer for manglende udlevering. API'et er beskyttet med bearer tokens og roller.
+- **Drift:** automatisk genstart af tjenester ved fejl og daglig krypteret backup til Azure.
+
+## Systemarkitektur
 
 ```text
-SmartCare-Plus/
-│
-├── docs/                         # Dokumentation, diagrammer, referater og bilag
-│
-├── esp32_armbaand/               # Kode til armbånd (Klient)
-│   ├── main.py                   # Entry point der starter tråde/loops
-│   ├── sensors/                
-│   │   ├── lmt87.py              # Aflæsning af hudtemperatur
-│   │   ├── pulsesensor.py        # Aflæsning og beregning af puls
-│   │   └── lipo_battery.py       # ADC aflæsning af 3.7v batteriniveau
-│   ├── actuators/
-│   │   └── vibration_motor.py    # Styring af FIT0774 vibrationsmotor
-│   └── network/
-│       └── mqtt_client.py        # Håndtering af WIFI og MQTT transmission
-│
-├── esp32_pilleboks/              # Kode til pilleboks (Klient på Educaboard)
-│   ├── main.py                   # Entry point der styrer logik for udlevering
-│   ├── components/             
-│   │   ├── stepper_motor.py      # Styring af 28BYJ-48 via ULN2003
-│   │   ├── rfid_rc522.py         # Aflæsning af RFID tags 
-│   │   └── lcd_display.py        # Styring af Educaboard LCD display
-│   └── communication/
-│       └── uart_handler.py       # Threading til UART kommunikation
-│
-├── raspberry_pi_server/          # Python backend og server-infrastruktur
-│   ├── api/                      # REST API endpoints
-│   ├── mqtt/                     # MQTT broker/subscriber logik
-│   ├── db/                       # PostgreSQL databaseforbindelse og regex validering
-│   │   ├── schema.sql            # Ren SQL der definerer tabeller, primary keys og foreign keys
-│   │   ├── init_db.py            # Python-script der kører schema.sql og opretter tabellerne
-│   │   ├── connection.py         # Henter login fra .env og opretter forbindelse til PostgreSQL
-│   │   └── repository.py         # Python-funktioner med regex-validering og INSERT/SELECT queries
-│   ├── dashboard/                # HTTPS web-dashboard filer
-│   ├── scripts/                  # Bash-scripts til drift, backup og overvågning
-│   │   ├── backup_smartcare.sh   # Daglig krypteret backup til Azure Blob Storage
-│   │   └── health_check.sh       # Self-healing og tjek af services/UART
-│   └── .env                      # MILJØVARIABLER (Må ALDRIG committes)
-│
-├── tests/                        # Fælles test-mappe til pytest
-│   ├── test_api.py
-│   ├── test_db_regex.py
-│   └── test_hardware_logic.py
-│
-├── .gitignore                    # Filer der ikke skal på GitHub
-├── requirements.txt              # Python afhængigheder
-└── README.md                     # Projektbeskrivelse og setup-guide
+ ┌──────────────────┐   MQTT over TLS (8883)   ┌──────────────────────────────┐
+ │  Armbånd (ESP32) │ ───── målinger ────────► │      Raspberry Pi 4B         │
+ │  puls, temp,     │ ◄──── påmindelser ────── │                              │
+ │  vibration       │                          │  Mosquitto (MQTT-broker)     │
+ └──────────────────┘                          │  Python-server (main.py)     │
+                                               │   ├─ planlægger              │
+ ┌──────────────────┐   UART (115200 baud)     │   ├─ MQTT- og UART-tråde     │
+ │ Pilleboks (ESP32)│ ◄──── DISPENSE ───────── │   └─ Flask: dashboard + API  │
+ │  stepmotor, RFID │ ───── kvittering, RFID ► │  PostgreSQL                  │
+ │  LCD             │                          └──────────────┬───────────────┘
+ └──────────────────┘                                         │ HTTPS (443)
+                                                ┌─────────────┴──────────────┐
+                                                │ Browser: dashboard og API  │
+                                                └────────────────────────────┘
 ```
 
-## 2. Kodestandard
+Serveren kører fire tråde: MQTT- og UART-trådene lægger indkommende beskeder i en fælles kø, en worker validerer og gemmer dem, og en planlægger tjekker hvert 10. sekund for forfaldne doser. Flask kører i hovedtråden.
 
-Al kode der skrives til projektet skal overholde følgende principper (Dog mest fokus på funktionalitet, sikkerhed og robusthed):
+## Hardware
 
-* **Functionality:** Koden skal testes lokalt og virke efter hensigten, før der laves et commit.
+### Armbånd (ESP32-WROOM-32U)
 
-* **Readability:** Anvend beskrivende, engelske variabel- og funktionsnavne (f.eks. `temperature_sensor` frem for `t`).
+| Komponent | GPIO | Bemærkning |
+|---|---|---|
+| PulseSensor (World Famous Electronics) | 39 | ADC1, samples ved ca. 50 Hz |
+| LMT87 temperatursensor | 36 | ADC1, gennemsnit af 16 målinger |
+| LiPo 3,7 V via spændingsdeler (2 × 100 kΩ) | 35 | Batteriniveau i procent |
+| FIT0774 vibrationsmotor via BC547 | 25 | Flyback-diode 1N4148 over motoren |
+| LF33ABV spændingsregulator | – | 3,3 V fra LiPo-batteriet |
 
-* **Documentation:** Brug docstrings i toppen af alle funktioner og klasser til at forklare formål, parametre og returværdier.
+### Pilleboks (ESP32-DevKitC-V4 på Educaboard)
 
-* **Standards Compliance:** Koden skal overholde PEP 8. Brug en auto-formatter (f.eks. ruff, Black eller autopep8) i Visual Studio Code.
+| Komponent | GPIO | Bemærkning |
+|---|---|---|
+| 28BYJ-48 stepmotor via ULN2003A | 16, 17, 18, 19 | IN1-IN4, 5 V fra Raspberry Pi |
+| RC522 RFID-læser (SPI) | SCK 14, MOSI 13, MISO 12, SDA 15, RST 2 | Læser 4-byte UID |
+| 20x4 LCD (HD44780, 4-bit) | RS 27, E 25, D4-D7 33/32/21/22, kontrast 23 | Educaboardets indbyggede display |
+| UART til Raspberry Pi | TX 1, RX 3 | Til Pi'ens GPIO15 (pin 10) og GPIO14 (pin 8) |
 
-* **Reusability:** Skriv hardware-logik og funktioner generisk, så de kan genbruges på tværs af systemet uden at være hårdkodet til specifikke scenarier.
+Karrusellen har fire rum á 90°: ét nød-rum og tre rum til planlagte doser. Positionen gemmes på ESP32'en, så den huskes efter en genstart.
 
-* **Maintainability:** Følg "Single Responsibility"-princippet. En funktion skal kun udføre én logisk opgave.
+### Server
 
-* **Robustness:** Pak netværks- og hardware-kald ind i `try-except` blokke. Håndtér uventede fejl og implementér reconnect-logik (f.eks. ved mistet MQTT-forbindelse).
+Raspberry Pi 4B med PostgreSQL, Mosquitto og Python 3.14.
 
-* **Testability:** Funktioner skal returnere data i stedet for at benytte `print()`, så de nemt kan verificeres af `pytest`.
+## Mappestruktur
 
-* **Efficiency:** Anvend `threading` (som ved UART-kommunikationen) for at forhindre blokerende kode på hardwaren.
+```text
+SmartCarePlus/
+├── esp32_armbaand/                 # MicroPython til armbåndet
+│   ├── main.py                     # Måler, sender og lytter efter påmindelser
+│   ├── sensors/                    # pulsesensor.py, lmt87.py, lipo_battery.py
+│   ├── actuators/                  # vibration_motor.py
+│   └── communication/              # wifi_connection.py, mqtt_connection.py
+│
+├── esp32_pilleboks/                # MicroPython til pilleboksen
+│   ├── main.py                     # Kommandoer fra Pi'en, udlevering og RFID
+│   ├── components/                 # stepper_motor.py, carousel.py, rfid_rc522.py, lcd_display.py
+│   └── communication/              # uart_connection.py
+│
+├── raspberry_pi_server/            # Python-server på Raspberry Pi
+│   ├── main.py                     # Starter tråde, planlægger og Flask
+│   ├── mqtt/                       # Forbindelse til Mosquitto
+│   ├── uart/                       # Forbindelse til pilleboksen
+│   ├── db/                         # schema.sql, init_db.py, connection.py, repository.py
+│   ├── dashboard/                  # Flask-app, templates og CSS
+│   └── scripts/                    # health_check.sh, backup_smartcare.sh, cron-opsætning
+│
+└── tests/                          # pytest-tests
+```
 
-* **Scalability:** Databasen og backend-logikken skal designes til at kunne håndtere data fra flere brugere/enheder samtidigt.
+## Kommunikation
 
-* **Security:**
+Alle beskeder er ASCII-tekst. UART sender én besked pr. linje.
 
-  * Valider alt indgående data med regulære udtryk (regex) før databaselagring for at forhindre SQL-injections.
+| Fra → Til | Kanal | Besked | Betydning |
+|---|---|---|---|
+| Armbånd → Pi | MQTT `smartcare/{device_id}/measurement` | `ID:1;HR:72;TEMP:33.4;BAT:87` | Måling hvert 30. sekund |
+| Pi → Armbånd | MQTT `smartcare/{device_id}/reminder` | `VIBRATE` | Påmindelse om medicin |
+| Pi → Pilleboks | UART | `DISPENSE:{dose_id}` | Drej frem til næste planlagte rum |
+| Pi → Pilleboks | UART | `DISPENSE:{dose_id}:URGENT` | Drej frem til nød-rummet |
+| Pilleboks → Pi | UART | `DISPENSED:{dose_id}` / `ERROR:{dose_id}` | Kvittering / udlevering fejlede |
+| Pilleboks → Pi | UART | `RFID:A1 B2 C3 D4` | Personale har scannet en brik |
+| Pi → Pilleboks | UART | `ACCESS:OK` / `ACCESS:DENIED` | Svar på scanning |
 
-  * API-kald skal sikres med Bearer tokens over HTTPS.
+## REST API
 
-  * Følsomme oplysninger (database-passwords, API-nøgler) skal placeres i `.env` filen, som er tilføjet til `.gitignore`.
+Alle kald går over HTTPS. Et token hentes med `POST /api/token` og sendes som `Authorization: Bearer <token>`. Tokens udløber efter 8 timer.
 
-## 3. Git Workflow og Guide til Visual Studio Code
+| Metode | Endpoint | Adgang | Beskrivelse |
+|---|---|---|---|
+| POST | `/api/token` | Alle | Login med brugernavn og adgangskode, returnerer token |
+| GET | `/api/citizens` | Token | Alle borgere |
+| GET | `/api/measurements?citizen=ID` | Token | Borgerens seneste målinger |
+| GET | `/api/doses?citizen=ID` | Token | Dagens doser med status og udleveringstidspunkt |
+| GET | `/api/alarms?citizen=ID` | Token | Doser der ikke er udleveret til tiden |
+| POST | `/api/urgent/{dose_id}/approve` | Sundhedspersonale | Godkend og udlevér en akut dosis |
+| POST | `/api/reminder/{citizen_id}` | Sundhedspersonale | Få armbåndet til at vibrere |
+| GET | `/api/health` | Alle | Status for server og database (bruges af health check) |
 
-Projektet benytter tre niveauer af branches:
+Uden gyldigt token svarer API'et 401, og med forkert rolle 403.
 
-* `main`: Kun testet og godkendt kode klar til produktion/aflevering.
+## Sikkerhed
 
-* `test`: Staging-miljø. Her samles features til fælles integrationstest.
+- **Kryptering:** MQTT og dashboard/API bruger TLS med certifikater udstedt af projektets egen CA. Armbåndet verificerer brokerens certifikat.
+- **Adgang:** login med hashede adgangskoder, bearer tokens med udløb og rollestyring. Formularer på dashboardet er beskyttet mod CSRF.
+- **Inputvalidering:** alle beskeder fra armbånd og pilleboks valideres med regulære udtryk og grænseværdier, før de gemmes.
+- **SQL injection:** alle forespørgsler sendes som parametre (Python t-strings og psycopg).
+- **Databaseregler:** en stored procedure afviser ukendte, for tidlige, dobbelte og ikke-godkendte akutte udleveringer. Appens databasebruger har kun de nødvendige rettigheder.
+- **Hemmeligheder:** adgangskoder og nøgler ligger i `.env` og `config.py`, som ikke er i git.
+- **Backup:** databasen krypteres med AES-256, før den uploades til Azure Blob Storage.
 
-* `feature/*` eller `bugfix/*`: Arbejdsgrene til nyudvikling.
+## Opsætning
 
-**Der committes aldrig direkte til `main` eller `test`.**
+### Server (Raspberry Pi)
 
-### Arbejdsgang for nye features
+1. Installér PostgreSQL og Mosquitto, og opsæt Mosquitto med TLS på port 8883.
+2. Slå den serielle port til i `raspi-config` (hardware-port til, login-konsol fra).
+3. Opret databaserollen `smartcare_app` og databasen, og kør skemaet:
+   ```bash
+   cd raspberry_pi_server
+   DATABASE_URL=postgresql://postgres@localhost/smartcare python -m db.init_db
+   ```
+4. Opret et virtuelt miljø med Python 3.14, og installér afhængighederne:
+   ```bash
+   pip install -r dashboard/requirements.txt
+   ```
+5. Opret `raspberry_pi_server/.env` med `DATABASE_URL`, `PILLBOX_ID`, `UART_PORT`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD`, `MQTT_CA`, `SECRET_KEY`, `TLS_CERT` og `TLS_KEY`.
+6. Start serveren, fx som systemd-tjenesten `smartcare`, og installér `scripts/smartcare.cron` i `/etc/cron.d/` for health check og backup.
 
-**Trin 1: Opret en ny branch**
+Dashboardet findes derefter på `https://<pi-adresse>/`.
 
-1. Skift til `test`-branchen i VS Code terminalen og hent seneste opdateringer:
-   `git checkout test` efterfulgt af `git pull`.
+### Armbånd og pilleboks
 
-2. Klik på branch-navnet (`test`) nederst i venstre hjørne af VS Code.
+Koden uploades med `mpremote` eller Thonny. Pilleboksen kræver desuden `gpio_lcd.py` og `lcd_api.py` fra [python_lcd](https://github.com/dhylands/python_lcd).
 
-3. Vælg **Create new branch** i dropdown-menuen i toppen.
+Armbåndet skal have en `config.py` (ikke i git) med `DEVICE_ID`, `WIFI_SSID`, `WIFI_PASSWORD`, `MQTT_HOST`, `MQTT_PORT`, `MQTT_USER`, `MQTT_PASSWORD` og `MQTT_CA_FILE`, samt CA-certifikatet i DER-format (`ca.der`).
 
-4. Navngiv branchen (f.eks. `feature/rfid-scanner` eller `setup/db-connection`) og tryk Enter.
+## Tests
 
-**Trin 2: Skriv og Commit kode**
+Mappen `tests/` indeholder pytest-tests af API'et, valideringen af beskeder og beregningerne i ESP32-koden. De køres med:
 
-1. Udfør arbejdet og gem filerne lokalt.
-
-2. Åbn **Source Control** (Ctrl+Shift+G) i venstre sidemenu.
-
-3. Tryk på **+ (Stage Changes)** ud for de filer, der skal med i committet.
-
-4. Skriv en beskrivende commit-besked i tekstfeltet (f.eks. "Implementeret regex til pulsvalidering").
-
-5. Tryk på **Commit**.
-
-**Trin 3: Push til GitHub**
-
-1. Tryk på **Publish Branch** (eller **Sync Changes**) i Source Control menuen for at sende branchen til GitHub.
-
-**Trin 4: Merge til Test (Code Review)**
-
-1. Åbn repositoryet på GitHub i en browser.
-
-2. Klik på **Compare & pull request** ud for din netop pushed branch.
-
-3. Sæt *base* til `test` og *compare* til din feature-branch.
-
-4. Tilføj en kort beskrivelse af ændringerne og tryk **Create pull request**.
-
-5. Få et andet gruppemedlem til at gennemse koden. Hvis den er godkendt, trykkes der **Merge pull request**.
-
-**Trin 5: Merge til Main (Før aflevering)**
-Når alle funktioner på `test`-branchen er færdigudviklede og har bestået systemtest (inkl. netværk og databaselogik):
-
-1. Opret en ny Pull Request på GitHub med *base* sat til `main` og *compare* sat til `test`.
-
-2. Merge pull requesten. Kodebasen på `main` er nu opdateret og klar.
+```bash
+pytest tests/
+```

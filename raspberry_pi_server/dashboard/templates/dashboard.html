@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Sundhedsapp</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+    {% set role_names = {"health_staff": "Sundhedspersonale", "admin": "Administrator"} %}
+
+    <header class="navbar">
+        <div class="nav-content">
+            <h1>Sundhedsapp</h1>
+            <div>
+                <span>{{ employee.name }} ({{ role_names.get(employee.role, employee.role) }})</span>
+                | <a href="{{ url_for('logout') }}" class="logout-btn">Log ud</a>
+            </div>
+        </div>
+    </header>
+
+    <div class="container">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+            {% for category, message in messages %}
+                <div class="flash flash-{{ category }}">{{ message }}</div>
+            {% endfor %}
+        {% endwith %}
+
+        <!-- Vælg borger -->
+        <div class="box">
+            {% if citizens %}
+                <form method="GET">
+                    <label for="citizen"><strong>Vælg borger:</strong></label>
+                    <select id="citizen" name="citizen" onchange="this.form.submit()" class="dropdown">
+                        {% for citizen in citizens %}
+                            <option value="{{ citizen.citizen_id }}" {% if citizen.citizen_id == citizen_id %}selected{% endif %}>{{ citizen.name }}</option>
+                        {% endfor %}
+                    </select>
+                    <noscript><button type="submit" class="btn">Vis</button></noscript>
+                </form>
+            {% else %}
+                <p class="muted">Der er ingen borgere i systemet.</p>
+            {% endif %}
+        </div>
+
+        {% if citizen_id is not none %}
+            <!-- Seneste måling og antal doser -->
+            <div class="info-row">
+                <div class="card">
+                    <h3>Temperatur</h3>
+                    <p class="big-text">{{ latest.skin_temperature if latest else "–" }} °C</p>
+                </div>
+                <div class="card">
+                    <h3>Puls</h3>
+                    <p class="big-text">{{ latest.pulse if latest else "–" }} bpm</p>
+                </div>
+                <div class="card">
+                    <h3>Doser i dag</h3>
+                    <p class="big-text">{{ doses|length }} stk</p>
+                </div>
+            </div>
+            <p class="muted measured-at">
+                {% if latest %}
+                    Seneste måling {{ latest.measured_at.strftime("%d-%m-%Y kl. %H:%M") }}, batteri {{ latest.battery }} %
+                {% else %}
+                    Ingen målinger fra armbåndet endnu.
+                {% endif %}
+            </p>
+
+            <!-- Medicin -->
+            <div class="box">
+                <h3>Medicin og tidspunkter</h3>
+                {% if doses %}
+                    <table>
+                        <tr><th>Tid</th><th>Medicin</th><th>Status</th></tr>
+                        {% for dose in doses %}
+                            <tr>
+                                <td><strong>{{ dose.scheduled_at.strftime("%H:%M") }}</strong></td>
+                                <td>
+                                    {{ dose.medicine }}
+                                    {% if dose.urgent %}<span class="badge-urgent">Akut</span>{% endif %}
+                                </td>
+                                <td>
+                                    {{ dose.status }}
+                                    {% if is_health_staff and dose.urgent and dose.status == "Afventer" %}
+                                        <form method="POST" action="{{ url_for('dashboard_approve_urgent', dose_id=dose.dose_id) }}" class="inline-form">
+                                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                                            <input type="hidden" name="citizen" value="{{ citizen_id }}">
+                                            <button type="submit" class="btn">Godkend og udlevér</button>
+                                        </form>
+                                    {% endif %}
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </table>
+                {% else %}
+                    <p class="muted">Ingen doser i dag.</p>
+                {% endif %}
+            </div>
+
+            <!-- Alarmer -->
+            <div class="box">
+                <h3>Alarmer</h3>
+                {% for alarm in alarms %}
+                    <div class="alert-box">
+                        <strong>Advarsel:</strong> {{ alarm.medicine }} kl. {{ alarm.scheduled_at.strftime("%H:%M") }} er ikke udleveret.
+                    </div>
+                {% else %}
+                    <p class="muted">Ingen aktive alarmer.</p>
+                {% endfor %}
+            </div>
+
+            <!-- Påmindelse -->
+            {% if is_health_staff %}
+                <div class="box">
+                    <h3>Påmindelse</h3>
+                    <form method="POST" action="{{ url_for('dashboard_reminder', citizen_id=citizen_id) }}">
+                        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                        <input type="hidden" name="citizen" value="{{ citizen_id }}">
+                        <button type="submit" class="btn">Send påmindelse til armbåndet</button>
+                    </form>
+                </div>
+            {% endif %}
+        {% endif %}
+    </div>
+</body>
+</html>

@@ -1,0 +1,6 @@
+SHELL=/bin/bash
+PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+
+# Format i /etc/cron.d/ kræver, at brugeren (root) angives før kommandoen
+* * * * * root /home/admin/SmartCarePlus/raspberry_pi_server/scripts/health_check.sh >> /var/log/smartcare_cron.log 2>&1
+0 3 * * * root /home/admin/SmartCarePlus/raspberry_pi_server/scripts/backup_smartcare.sh >> /var/log/smartcare_cron.log 2>&1

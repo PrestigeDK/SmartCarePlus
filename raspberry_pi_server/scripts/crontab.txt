@@ -1,0 +1,14 @@
+Gør scripts eksekverbare:
+chmod +x xxx/raspberry_pi_server/scripts/*.sh
+chmod 600 xxx/raspberry_pi_server/.env
+
+Hent smartcare.cron fra git og aktiver på pi'en:
+sudo cp /home/admin/SmartCarePlus/raspberry_pi_server/scripts/smartcare.cron /etc/cron.d/smartcare
+sudo chmod 644 /etc/cron.d/smartcare
+
+Tjek at cron virker:
+# Se systemlogs fra scripts (fra logger-kommandoen)
+journalctl -t smartcare-health -t smartcare-backup -n 20
+
+# Se eventuelle fejl fra selve cron-afviklingen
+cat /var/log/smartcare_cron.log
